@@ -150,6 +150,7 @@ set(HORROR_SOURCES
     src/player/Player.cpp
 
     src/camera/Camera.cpp
+    src/camera/CameraUI.cpp
 )
 
 add_executable(AbandonedHospital ${HORROR_SOURCES})

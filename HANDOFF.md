@@ -1,9 +1,14 @@
 # HANDOFF — Part A (Core & Player) → Camera, Interaction, Lighting/Horror
 
-> Using an AI? Give it **AI_CONTEXT_PART_A.md** — it has the full API, rules and the PDF
-> requirements for each part.
+> Using an AI? Give it **AI_CONTEXT.md** — it has the full API, rules and the PDF
+> requirements for each part (PART A = core & player, PART B = camera, more parts added at the end).
+>
+> **Part B (camera) is done.** Its API, the keys it uses and a step-by-step "how to start" guide
+> for Parts C and D are in **AI_CONTEXT.md → PART B** (sections B7 / B8 / B11). Where this file
+> and PART B disagree (e.g. "Camera member" below), PART B is newer.
 
 Keys already used by Part A (don't reuse): W A S D, arrows, 1, 2, B, F1, F2, F5, Esc.
+Keys used by Part B: V, T, F, G (+ J, K = temporary debug keys).
 
 Everything is owned by one `Game` object. From any `.cpp` file:
 

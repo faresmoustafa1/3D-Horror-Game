@@ -15,6 +15,7 @@
 #pragma once
 
 #include "camera/Camera.h"
+#include "camera/CameraUI.h"
 #include "core/Input.h"
 #include "graphics/ModelLibrary.h"
 #include "graphics/Shader.h"
@@ -113,6 +114,7 @@ private:
     Player m_player;
     PlayerInput m_playerInput;
     Camera m_camera;
+    CameraUI m_cameraUI;   // on-screen Top / Front / Side / Perspective buttons
 
     // ---- Debug: frame-rate independence test (F5) ------------------------------
     struct SpeedTest {

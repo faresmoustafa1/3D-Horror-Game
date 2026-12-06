@@ -1,4 +1,29 @@
-# AI CONTEXT — Part A (Core & Player) of "Abandoned Hospital"
+# AI CONTEXT — "Abandoned Hospital" (DMET 502 Project 2)
+
+> **For every teammate, and for the AI assistant helping them. Read the WHOLE file before writing code.**
+>
+> | Part | Owner | Status | Section |
+> |---|---|---|---|
+> | A — Core & Player | Member A | ✅ done | [PART A](#part-a--core--player-written-by-member-a) |
+> | B — Camera | Member B | ✅ done | [PART B](#part-b--camera-written-by-member-b) |
+> | C — Scenes & Interactions | Member C | ⏳ next | see "How to start" in PART B |
+> | D — Lighting, Horror & Video | Member D | ⏳ next | see "How to start" in PART B |
+>
+> * Each part is written by the member who built it. **Later parts are newer: if PART A and
+>   PART B disagree, PART B wins** (see B10 "What changed since PART A").
+> * **New to the project? Jump to [B11 "How to start (Part C / Part D)"](#b11-how-to-start-part-c--part-d).**
+> * When you finish your part, add your own section at the END of this file in the same style
+>   (`# PART C — ...` with what you built, your API, your keys, what you changed).
+
+---
+
+<!-- ======================================================================= -->
+<!-- PART A — Core & Player. Written by Member A. Describes the original      -->
+<!-- core code (window, loop, input, models, scenes, player). Kept unchanged; -->
+<!-- where PART B changed something, PART B (below) is the newer truth.       -->
+<!-- ======================================================================= -->
+
+# PART A — Core & Player (written by Member A)
 
 > **For the AI assistant helping a teammate.** Read this whole file before writing code.
 > It describes the code that ALREADY EXISTS (Part A), its exact API, the rules it follows,
@@ -240,3 +265,228 @@ Suggested free keys: **E** interact (PDF), **C** first/third person, **T / F / G
 * No legacy OpenGL (`glBegin`, `glMatrixMode`, `glLight*`, fixed-function). Core profile only.
 * Keep code beginner-readable: short comment at the top of every file, clear names, no clever tricks.
 * Register every new .cpp in `CMakeLists.txt` and make sure the project **compiles with zero errors**.
+
+<!-- ======================================================================= -->
+<!-- END OF PART A                                                            -->
+<!-- ======================================================================= -->
+
+---
+
+<!-- ======================================================================= -->
+<!-- PART B — Camera. Written by Member B. Everything the camera does, its    -->
+<!-- exact API for Parts C and D, what changed compared to PART A, and a      -->
+<!-- step-by-step "how to start" guide for the next members.                  -->
+<!-- ======================================================================= -->
+
+# PART B — Camera (written by Member B)
+
+> **For the AI assistant helping Member C or D:** the camera is finished. Do **not** rewrite
+> `src/camera/`. Use the API in B6 and the recipes in B7 / B8. All rules from PART A
+> (sections 4, 7, 11) still apply.
+
+## B1. What Part B delivers (PDF checklist)
+
+| PDF requirement | How | Key / button |
+|---|---|---|
+| First-person camera (player's eyes) | `CameraMode::FirstPerson`, nurse body hidden | **V** toggles |
+| Third-person (behind / over the shoulder, upper body visible) | `CameraMode::ThirdPerson`, 2.2 m behind, 0.45 m right, never leaves the room | **V** toggles |
+| 4 separate on-screen buttons + keys | ImGui panel top-left: **Top (T)**, **Front (F)**, **Side (G)**, **Perspective (V)**; active one is red | click or key |
+| Each view frames the whole scene | distance computed from `scene.bounds`, ceiling height, FOV and window aspect, every frame (works after resize) | T / F / G |
+| Player can move in every view + return to normal navigation | movement always uses the player's yaw; **V** / Perspective returns from Top/Front/Side to the last first/third-person mode | V |
+| Camera moves to an object on interaction and back | focus API (B6), smooth 0.8 s glide in and out, from ANY mode | used by Part C |
+| Horror: camera movement | shake while `game.isHorrorActive()`: jolt + slow sway + tremble, fades in/out | used by Part D |
+| Time-based | follow smoothing, focus glide and shake all use `dt` | — |
+
+## B2. Where the code is
+
+| File | What it is |
+|---|---|
+| `src/camera/Camera.h/.cpp` | the camera: modes, framing, focus, shake, wall hiding. **Read the comment at the top of `Camera.h`** — it is the short manual. |
+| `src/camera/CameraUI.h/.cpp` | NEW. ImGui panel with the 4 buttons + status lines ("Focus: …", "Camera shake: …"). |
+| `src/core/Game.h` | added `CameraUI m_cameraUI;` (+ include). |
+| `src/core/Game.cpp` | the "Camera member" hooks are now filled (see B4). |
+| `CMakeLists.txt` | added `src/camera/CameraUI.cpp` to `HORROR_SOURCES`. |
+
+Git: Part B was developed on the branch **`part-b-camera`**. It must be merged into `main`
+(or you branch off `part-b-camera`) before you start Part C / D.
+
+## B3. Keys — full list now in use (do NOT reuse)
+
+| Key | Used by | Action |
+|---|---|---|
+| W A S D, arrows, 1, 2, B, F1, F2, F5, Esc | Part A | see PART A section 7 |
+| **V** | Part B | Perspective: first ↔ third person; from Top/Front/Side → back to walking |
+| **T** / **F** / **G** | Part B | Top / Front / Side view |
+| **J** | Part B (DEBUG) | focus camera on the nearest object / back. **Remove when Part C's E works.** |
+| **K** | Part B (DEBUG) | horror flag on/off to test the shake. **Remove when Part D's H works.** |
+
+Still free (suggested): **E** interact (Part C), **H** horror toggle (Part D), **L**, **[ ]** light
+intensity (Part D), **C**, **N**, **M**, **R**, **Y**, **U**, **I**, **O**, **P**.
+
+## B4. What runs each frame (Game.cpp, camera parts)
+
+```
+processInput():
+    ... Part A keys, PlayerInput from WASD/arrows ...
+    T/F/G -> m_camera.setMode(Top/Front/Side),  V -> m_camera.perspectiveButton()
+    J (debug) -> focus nearest object,  K (debug) -> toggle horror flag
+    if (m_camera.isFocusing()) m_playerInput = PlayerInput{};   // player frozen during a focus
+    // Interaction member: hook here   (E key goes here)
+update():
+    player.update -> scene.update(dt)
+    // Interaction member: hook here   <- runs BEFORE the camera, so startFocus() acts this frame
+    m_camera.setHorrorMode(m_horrorActive);
+    m_camera.update(m_player, scene, dt);
+    // Lighting/Horror member: hook here
+render():
+    ... scene + player ...
+    m_cameraUI.draw(m_camera);          // ImGui, drawn LAST
+switchScene():  m_camera.snapNextFrame(); m_camera.cancelFocus();
+init():         m_cameraUI.init(m_window);      shutdown(): m_cameraUI.shutdown();
+```
+
+Inside `Camera::update(player, scene, dt)`, in this order:
+1. normal camera of the current mode (first person / third person / Top / Front / Side),
+2. focus glide on top of it (if a focus is active),
+3. shake on top of that,
+4. **nurse body visibility** (hidden in first person, mid-focus, or when a wall pushes the third-person camera into her head; shown otherwise),
+5. **wall visibility**: any wall / the ceiling that the camera is OUTSIDE of is hidden (so Top/Front/Side and focus glides are never blocked).
+
+## B5. Camera behaviour you should know
+
+* **Mode is kept on scene switch.** Third person snaps behind the nurse at the new spawn; a running focus is cancelled.
+* **Third person never leaves the room.** A wall behind the nurse shortens the distance (the shoulder offset stays); if the camera gets closer than 0.6 m to her head, she is hidden.
+* **Top view**: north (−Z) is the top of the screen. **Front**: from the south (+Z) looking north, 25° down. **Side**: from the east (+X) looking west, 25° down.
+* **The camera owns `body().visible` and every wall's `visible`, every frame.** Don't set those yourself — they will be overwritten. (Part A's B debug key still works in first person only.)
+* Tuning constants are at the top of `Camera.h` (`TP_*`, `OV_*`, `FOCUS_*`, `SHAKE_*`, `HORROR_*`).
+
+## B6. Camera API reference (exact signatures, `camera/Camera.h`)
+
+```cpp
+Camera& cam = Game::get()->camera();
+
+// ---- modes
+enum class CameraMode { FirstPerson, ThirdPerson, Top, Front, Side };
+void setMode(CameraMode);              CameraMode getMode() const;   const char* getModeName() const;
+bool isOverview() const;               // Top / Front / Side
+void toggleFirstThirdPerson();         void perspectiveButton();      // what V does
+void snapNextFrame();                  // after teleporting the player (no third-person glide)
+
+// ---- focus (Part C)
+void startFocus(const glm::vec3& eye, const glm::vec3& target);
+void startFocus(const GameObject& obj);   // uses obj.focusCamPos / obj.focusCamTarget
+void endFocus();                          // glide back to the current mode
+void cancelFocus();                       // stop at once, no glide
+bool isFocusing() const;                  // true from startFocus() until fully back
+bool hasArrived() const;                  // the camera reached the focus pose
+bool isReturning() const;                 // gliding back
+void autoFocusPose(const GameObject& obj, const glm::vec3& viewerPos,
+                   const SceneBounds& bounds, glm::vec3& outEye, glm::vec3& outTarget) const;
+                                          // suggests a pose where obj fills most of the view
+
+// ---- shake (Part D)
+void setHorrorMode(bool on);              // Game calls it every frame with isHorrorActive()
+bool isHorrorMode() const;
+void shake(float strength, float seconds);// one-off jolt (1 = strong, 2 = violent)
+float getShakeStrength() const;           // current total shake, 0 = still
+
+// ---- kept from Part A (Game relies on these)
+void setViewportSize(int w, int h);  const glm::mat4& getView() const;  glm::mat4 getProjection() const;
+const glm::vec3& getPosition() const;  glm::vec3 getFront() const;  void followFirstPerson(const Player&);
+void lookAt(const glm::vec3& eye, const glm::vec3& target);   // + overload with an up vector
+```
+
+## B7. Recipe for Part C (interactions)
+
+1. In `SceneFactory.cpp`, for each of the 4 interactive objects per scene: `interactive = true`,
+   `interactRange`, `interactAngleDeg`, and **`focusCamPos` / `focusCamTarget`** (world positions,
+   eye INSIDE the room, looking at the object so it fills most of the view). To get good starting
+   numbers, call `autoFocusPose(obj, somePointInFrontOfIt, scene.bounds, eye, target)` and print them.
+2. In the **processInput** interaction hook: `if (input.wasPressed(GLFW_KEY_E))` → find the nearest
+   interactive object that is within its `interactRange` AND within `interactAngleDeg` of
+   `player.getFlatFront()`. If none → do nothing (PDF: out of range must not trigger).
+   If found → `camera.startFocus(*obj);` and remember `obj` as "the active interaction".
+3. In the **update** interaction hook, for the active interaction:
+   * wait until `camera.hasArrived()`, then run the object's animation (time-based, `dt`),
+   * when the animation is finished → `camera.endFocus();`
+   * when `!camera.isFocusing()` (camera fully back) → `obj->resetToInitial();` and clear "active".
+4. **Do NOT freeze the player yourself** — the camera already ignores movement keys while focusing.
+5. In the `switchScene` interaction hook: reset the active object and clear it (the camera already cancels its focus).
+6. Delete the **J** debug block in `Game::processInput` (search `debug J`) and its line in `printHelp()`.
+
+## B8. Recipe for Part D (lighting & horror)
+
+1. Horror key (e.g. **H**) in `processInput`: `setHorrorActive(!isHorrorActive());` — that is ALL the camera
+   needs: it shakes automatically while the flag is on (jolt on start, sway + tremble, fades out when off).
+2. Extra jump-scare shake anytime: `Game::get()->camera().shake(1.5f, 0.6f);`
+3. `camera.getShakeStrength()` can drive a sound volume or a screen effect.
+4. Lights: the camera does not touch lights. `uViewPos` is still set from `camera.getPosition()`
+   (it includes the shake — that is fine for specular).
+5. **Don't hide walls/ceiling or the nurse yourself** (camera overwrites `visible` every frame). If you need a
+   wall to disappear for an effect, talk to Member B first.
+6. Sound bonus "camera views": the camera mode change is detected in `processInput`
+   (`if (m_camera.getMode() != cameraBefore)` prints `[Camera] ...`) — play your sound there.
+7. Delete the **K** debug block in `Game::processInput` (search `debug K`) and its line in `printHelp()`.
+
+## B9. Known issues / still to do
+
+* **No 3D models in `assets/` yet** → everything (including the nurse) is a checker cube. The nurse cube is
+  1.7 m WIDE, so in third person it covers much of the screen. Once `models/player/nurse/nurse.fbx` exists,
+  check the third-person framing and tune `TP_DISTANCE` / `TP_SHOULDER` / `TP_HEIGHT` in `Camera.h` if needed.
+* **CMake 4.x** rejects the downloaded GLAD (`cmake_minimum_required` < 3.5). Configure with
+  `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` (see B11) or add `set(CMAKE_POLICY_VERSION_MINIMUM 3.5)` to
+  `CMakeLists.txt` before the `FetchContent` calls. If the TA has CMake 4 and this is missing, the build fails.
+* Tested with MinGW g++ 15 + Ninja (FetchContent). **Not yet tested with Visual Studio 2022 / vcpkg** — do a
+  clean build there before submitting (PART A section 9).
+* Remove the **J** and **K** debug keys before the final build.
+
+## B10. What changed since PART A (PART B wins)
+
+* PART A section 3 / 6: the camera is **no longer temporary**. `Game::update()` calls
+  `m_camera.update(m_player, scene, dt)` instead of `followFirstPerson()` (which still exists).
+* PART A section 5: the Camera hooks in `init`, `processInput`, `update`, `render`, `switchScene` and
+  `shutdown` are filled (see B4). `startSpeedTest()` (F5) also calls `m_camera.snapNextFrame()`.
+* PART A section 7: keys **V, T, F, G, J, K** are now taken (B3). The suggested "C = first/third person"
+  was merged into **V** (the PDF's Perspective button toggles the two perspective views).
+* PART A section 8 "Part C" item 6: the player is **already frozen during a camera focus** — no need to do it again.
+* PART A section 8 "Part B": all items done (B1).
+* `body().visible` and the walls' `visible` are controlled by the camera every frame (B5).
+* The window title also shows the camera mode.
+
+## B11. How to start (Part C / Part D)
+
+Step by step, for a teammate starting now (Windows, PowerShell):
+
+1. **Get the code** (Part B must be merged into `main`, or use the `part-b-camera` branch):
+   ```powershell
+   git clone https://github.com/faresmoustafa1/3D-Horror-Game.git
+   cd 3D-Horror-Game
+   git checkout -b part-c-interactions      # or part-d-lighting; never work directly on main
+   ```
+2. **Build** (needs CMake ≥ 3.20, Ninja, a C++17 compiler e.g. MinGW g++, git, Python 3).
+   The first configure downloads and builds the libraries (Assimp takes a few minutes, once):
+   ```powershell
+   cmake --preset ninja-fetch -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+   cmake --build --preset ninja-release
+   ```
+   (Visual Studio + vcpkg: see README.md. After the first time, only the second command is needed.)
+3. **Run** and check that everything already works:
+   ```powershell
+   .\build\ninja\AbandonedHospital.exe
+   ```
+   Click inside the game window first (otherwise the PowerShell window gets your keys). Try WASD,
+   arrows, 1/2, V, T/F/G, the 4 buttons, J (focus) and K (shake). Press F1 for the key list.
+4. **Put your models in `assets/`** (not submitted) and their paths in `src/world/AssetPaths.h`
+   (PART A "Adding an object" in HANDOFF.md).
+5. **Find your hooks:** search `src/core/Game.cpp` for `Interaction member: hook here` (Part C) or
+   `Lighting/Horror member: hook here` (Part D). Follow the recipe in B7 (C) or B8 (D).
+6. **Rules:** register every new `.cpp` in `HORROR_SOURCES` in `CMakeLists.txt`; don't reuse keys from B3;
+   multiply every movement by `dt`; no legacy OpenGL; comment at the top of every file.
+7. **Test** in both scenes and in every camera view (first, third, Top, Front, Side) — the PDF requires
+   that everything works in every view.
+8. **Before you push:** the build has zero errors and no new warnings; remove debug keys you replaced;
+   then add your **`# PART C — ...` / `# PART D — ...`** section at the end of this file.
+
+<!-- ======================================================================= -->
+<!-- END OF PART B                                                            -->
+<!-- ======================================================================= -->
