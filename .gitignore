@@ -1,0 +1,13 @@
+# Build output
+build/
+out/
+.vs/
+vcpkg_installed/
+CMakeSettings.json
+*.user
+
+# Assets are not submitted (only .h/.cpp are). Keep the folder layout only.
+assets/models/*
+assets/textures/*
+!assets/models/.gitkeep
+!assets/textures/.gitkeep

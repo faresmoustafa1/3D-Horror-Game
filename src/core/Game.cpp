@@ -1,0 +1,465 @@
+// =============================================================================
+// Game.cpp - Window creation, the main loop (input -> update -> render),
+// scene switching and the debug tools used by the test checklist.
+//
+// Main loop, once per frame:
+//   1. deltaTime = time since the previous frame
+//   2. processInput()  - read keyboard (edge detection for 1/2/F-keys)
+//   3. update()        - move player, clamp to bounds, update objects, camera
+//   4. render()        - clear, set matrices, draw scene + player
+//   5. swap buffers, optional frame cap (F2) for testing
+// =============================================================================
+#include <glad/glad.h> // must come before GLFW
+#include <GLFW/glfw3.h>
+
+#include "core/Game.h"
+
+#include "core/Paths.h"
+#include "graphics/Texture.h"
+#include "world/AssetPaths.h"
+#include "world/SceneFactory.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <thread>
+
+namespace {
+constexpr int WINDOW_WIDTH = 1280;
+constexpr int WINDOW_HEIGHT = 720;
+constexpr const char* WINDOW_TITLE = "Abandoned Hospital";
+
+// A frame longer than this (window dragged, breakpoint hit...) is treated as
+// this long, so the player can't teleport through a wall after a freeze.
+constexpr float MAX_DELTA_TIME = 0.1f;
+
+// Placeholder light for the test shader (Lighting member replaces it).
+const glm::vec3 PLACEHOLDER_LIGHT_DIR = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.4f));
+constexpr float PLACEHOLDER_AMBIENT = 0.35f;
+} // namespace
+
+Game* Game::s_instance = nullptr;
+
+// -----------------------------------------------------------------------------
+// Construction / destruction
+// -----------------------------------------------------------------------------
+Game::Game(int argc, char** argv)
+{
+    s_instance = this;
+    // Optional: --fps <n> starts with a frame cap (0 = vsync, -1 = unlimited).
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string(argv[i]) == "--fps") {
+            m_initialFpsCap = std::atoi(argv[i + 1]);
+        }
+    }
+}
+
+Game::~Game()
+{
+    shutdown();
+    if (s_instance == this) {
+        s_instance = nullptr;
+    }
+}
+
+void Game::glfwErrorCallback(int code, const char* description)
+{
+    std::cerr << "[GLFW] Error " << code << ": " << description << "\n";
+}
+
+// -----------------------------------------------------------------------------
+// init: window, OpenGL, shader, scenes, player
+// -----------------------------------------------------------------------------
+bool Game::init()
+{
+    glfwSetErrorCallback(glfwErrorCallback);
+    if (!glfwInit()) {
+        std::cerr << "[Game] Failed to initialize GLFW\n";
+        return false;
+    }
+
+    // OpenGL 3.3 CORE profile (no fixed-function / legacy calls allowed).
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE); // required on macOS
+    glfwWindowHint(GLFW_SAMPLES, 4);                        // 4x MSAA
+
+    m_window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE, nullptr, nullptr);
+    if (!m_window) {
+        std::cerr << "[Game] Failed to create a window with OpenGL 3.3 core. "
+                     "Update your graphics driver.\n";
+        return false;
+    }
+    glfwMakeContextCurrent(m_window);
+
+    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress))) {
+        std::cerr << "[Game] Failed to load OpenGL functions with GLAD\n";
+        return false;
+    }
+
+    GLint major = 0, minor = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    std::cout << "[Game] OpenGL " << major << "." << minor << " core | "
+              << glGetString(GL_RENDERER) << "\n";
+
+    // Resize handling: the callback finds this Game through the user pointer.
+    glfwSetWindowUserPointer(m_window, this);
+    glfwSetFramebufferSizeCallback(m_window, framebufferSizeCallback);
+    glfwGetFramebufferSize(m_window, &m_fbWidth, &m_fbHeight);
+    glViewport(0, 0, m_fbWidth, m_fbHeight);
+    m_camera.setViewportSize(m_fbWidth, m_fbHeight);
+
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_MULTISAMPLE);
+    // Face culling stays OFF: many downloaded models have mixed winding.
+
+    // ---- Shader ------------------------------------------------------------
+    m_shader = std::make_unique<Shader>(Paths::shader("basic.vert"), Paths::shader("basic.frag"));
+    if (!m_shader->isValid()) {
+        std::cerr << "[Game] The basic shader failed to load. Is the project root correct?\n"
+                     "       Run with --root <folder containing shaders/ and assets/>\n";
+        return false;
+    }
+
+    // ---- Scenes + player -------------------------------------------------------
+    m_scenes = SceneFactory::buildAll(m_models);
+    m_player.setModel(m_models.get(AssetPaths::NURSE, AssetPaths::NURSE_TEX));
+
+    m_activeSceneIndex = 0;
+    m_player.placeAt(activeScene().playerStart, activeScene().playerStartYaw);
+    m_camera.followFirstPerson(m_player);
+
+    std::cout << "[Game] Ready: " << m_models.size() << " models, "
+              << TextureCache::size() << " textures, " << m_scenes.size() << " scenes.\n";
+
+    // Camera member: hook here (e.g. ImGui_ImplGlfw_InitForOpenGL(m_window, true);
+    //                               ImGui_ImplOpenGL3_Init("#version 330 core");)
+    // Lighting/Horror member: hook here (load extra shaders, sounds, etc.)
+
+    m_fpsCap = m_initialFpsCap;
+    glfwSwapInterval(m_fpsCap == 0 ? 1 : 0);
+
+    printHelp();
+    m_lastFrameTime = glfwGetTime();
+    m_initialized = true;
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// Main loop
+// -----------------------------------------------------------------------------
+void Game::run()
+{
+    if (!m_initialized) {
+        return;
+    }
+    while (!glfwWindowShouldClose(m_window)) {
+        const double frameStart = glfwGetTime();
+
+        // 1. Time-based movement: everything is multiplied by this.
+        m_deltaTime = static_cast<float>(frameStart - m_lastFrameTime);
+        m_lastFrameTime = frameStart;
+        if (m_deltaTime > MAX_DELTA_TIME) {
+            m_deltaTime = MAX_DELTA_TIME;
+        }
+        m_time = frameStart;
+
+        // 2-4.
+        glfwPollEvents();
+        processInput();
+        update();
+        render();
+
+        // 5.
+        glfwSwapBuffers(m_window);
+        updateWindowTitle();
+        applyFrameCap(frameStart);
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Input
+// -----------------------------------------------------------------------------
+void Game::processInput()
+{
+    m_input.update(m_window);
+
+    if (m_input.wasPressed(GLFW_KEY_ESCAPE)) {
+        glfwSetWindowShouldClose(m_window, GLFW_TRUE);
+    }
+
+    // ---- Scene switching (edge detection: once per key press) -------------
+    if (m_input.wasPressed(GLFW_KEY_1) || m_input.wasPressed(GLFW_KEY_KP_1)) {
+        switchScene(0);
+    }
+    if (m_input.wasPressed(GLFW_KEY_2) || m_input.wasPressed(GLFW_KEY_KP_2)) {
+        switchScene(1);
+    }
+
+    // ---- Debug keys -------------------------------------------------------------
+    if (m_input.wasPressed(GLFW_KEY_F1)) printHelp();
+    if (m_input.wasPressed(GLFW_KEY_F2)) cycleFrameCap();
+    if (m_input.wasPressed(GLFW_KEY_F5)) startSpeedTest();
+    if (m_input.wasPressed(GLFW_KEY_B)) {
+        m_player.body().visible = !m_player.body().visible;
+        std::cout << "[Game] Nurse body " << (m_player.body().visible ? "shown" : "hidden") << "\n";
+    }
+
+    // ---- Player movement intent (held keys) -------------------------------------
+    PlayerInput in;
+    if (m_input.isDown(GLFW_KEY_W)) in.moveForward += 1.0f;
+    if (m_input.isDown(GLFW_KEY_S)) in.moveForward -= 1.0f;
+    if (m_input.isDown(GLFW_KEY_D)) in.moveRight += 1.0f;
+    if (m_input.isDown(GLFW_KEY_A)) in.moveRight -= 1.0f;
+    if (m_input.isDown(GLFW_KEY_RIGHT)) in.turn += 1.0f;
+    if (m_input.isDown(GLFW_KEY_LEFT)) in.turn -= 1.0f;
+    if (m_input.isDown(GLFW_KEY_UP)) in.look += 1.0f;
+    if (m_input.isDown(GLFW_KEY_DOWN)) in.look -= 1.0f;
+    m_playerInput = in;
+
+    // Camera member: hook here (e.g. key to switch first/third person,
+    //                           mouse look, ImGui camera panel).
+    // Interaction member: hook here (e.g. if (m_input.wasPressed(GLFW_KEY_E)) ...).
+}
+
+// -----------------------------------------------------------------------------
+// Update
+// -----------------------------------------------------------------------------
+void Game::update()
+{
+    const float dt = m_deltaTime;
+    Scene& scene = activeScene();
+
+    // During the F5 speed test the game "holds W" for you.
+    if (m_speedTest.active) {
+        m_playerInput = PlayerInput{};
+        m_playerInput.moveForward = 1.0f;
+    }
+
+    // Move/turn the player, then clamp to this scene's boundaries.
+    m_player.update(m_playerInput, dt, scene.bounds);
+    updateSpeedTest();
+
+    // Animated objects (teammates' GameObject subclasses).
+    scene.update(dt);
+
+    // Interaction member: hook here
+    //   - find the closest interactive object in front of the player:
+    //       for (auto& obj : scene.objects) if (obj->interactive) { ... obj->interactRange ... }
+    //   - use m_player.getPosition() / getFlatFront() / getFront()
+    //   - reset an object with obj->resetToInitial()
+
+    // Camera member: hook here
+    //   Replace this line with your camera system (first/third person, inspect).
+    m_camera.followFirstPerson(m_player);
+
+    // Lighting/Horror member: hook here
+    //   - animate scene.lights (flicker, color shifts) using dt / time()
+    //   - boundary sound bonus: if (m_player.justHitBoundary()) playSound(...);
+    //   - horror events (sudden darkness, object moves, ...)
+}
+
+// -----------------------------------------------------------------------------
+// Render
+// -----------------------------------------------------------------------------
+void Game::render()
+{
+    const Scene& scene = activeScene();
+    glClearColor(scene.clearColor.r, scene.clearColor.g, scene.clearColor.b, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    if (m_fbWidth == 0 || m_fbHeight == 0) {
+        return; // minimized
+    }
+
+    m_shader->use();
+    m_shader->setMat4("uView", m_camera.getView());
+    m_shader->setMat4("uProjection", m_camera.getProjection());
+    m_shader->setVec3("uViewPos", m_camera.getPosition());
+
+    // Lighting/Horror member: hook here
+    //   Upload scene.lights to your lighting shader instead of this placeholder.
+    m_shader->setVec3("uLightDir", PLACEHOLDER_LIGHT_DIR);
+    m_shader->setFloat("uAmbient", PLACEHOLDER_AMBIENT);
+
+    scene.draw(*m_shader);
+    m_player.draw(*m_shader);
+
+    // Lighting/Horror member: hook here (post-processing / screen effects).
+    // Camera member: hook here (ImGui: NewFrame ... Render, drawn LAST).
+}
+
+// -----------------------------------------------------------------------------
+// Scene switching
+// -----------------------------------------------------------------------------
+void Game::switchScene(int index)
+{
+    if (index < 0 || index >= sceneCount()) {
+        std::cerr << "[Game] No scene with index " << index << "\n";
+        return;
+    }
+    if (index == m_activeSceneIndex) {
+        std::cout << "[Game] Already in " << activeScene().name << "\n";
+        return;
+    }
+
+    m_activeSceneIndex = index;
+    Scene& scene = activeScene();
+    m_player.placeAt(scene.playerStart, scene.playerStartYaw);
+    m_speedTest.active = false;
+
+    // Everything is already loaded, so switching is instant and safe to spam.
+    std::cout << "[Game] Switched to scene " << (index + 1) << ": " << scene.name << "\n";
+
+    // Camera member: hook here (reset camera mode / position for the new scene).
+    // Interaction member: hook here (cancel any running interaction).
+    // Lighting/Horror member: hook here (switch light set, ambience sound).
+}
+
+// -----------------------------------------------------------------------------
+// Window resize
+// -----------------------------------------------------------------------------
+void Game::framebufferSizeCallback(GLFWwindow* window, int width, int height)
+{
+    Game* game = static_cast<Game*>(glfwGetWindowUserPointer(window));
+    if (!game) {
+        return;
+    }
+    game->m_fbWidth = width;
+    game->m_fbHeight = height;
+    glViewport(0, 0, width, height);
+    game->m_camera.setViewportSize(width, height); // ignores 0 (minimized)
+}
+
+// -----------------------------------------------------------------------------
+// Debug helpers (window title, FPS cap, speed test)
+// -----------------------------------------------------------------------------
+void Game::updateWindowTitle()
+{
+    m_framesSinceTitle++;
+    const double now = glfwGetTime();
+    if (now - m_titleTimer < 0.25) {
+        return;
+    }
+    m_shownFps = static_cast<float>(m_framesSinceTitle / (now - m_titleTimer));
+    m_titleTimer = now;
+    m_framesSinceTitle = 0;
+
+    char cap[32];
+    if (m_fpsCap == 0) std::snprintf(cap, sizeof(cap), "VSync");
+    else if (m_fpsCap < 0) std::snprintf(cap, sizeof(cap), "unlimited");
+    else std::snprintf(cap, sizeof(cap), "cap %d", m_fpsCap);
+
+    const glm::vec3 p = m_player.getPosition();
+    char title[256];
+    std::snprintf(title, sizeof(title),
+                  "%s | [%d] %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
+                  WINDOW_TITLE, m_activeSceneIndex + 1, activeScene().name.c_str(),
+                  m_shownFps, cap, p.x, p.z, m_player.getYaw(), m_player.getPitch(),
+                  m_player.hitBoundaryThisFrame() ? " | BOUNDARY" : "");
+    glfwSetWindowTitle(m_window, title);
+}
+
+void Game::applyFrameCap(double frameStartTime)
+{
+    if (m_fpsCap <= 0) {
+        return; // VSync or unlimited
+    }
+    // Busy-wait (with yield) until the frame took exactly 1/cap seconds.
+    // Sleeping is too imprecise on Windows (~15 ms steps) for 144 FPS.
+    const double target = 1.0 / static_cast<double>(m_fpsCap);
+    while (glfwGetTime() - frameStartTime < target) {
+        std::this_thread::yield();
+    }
+}
+
+void Game::cycleFrameCap()
+{
+    // VSync -> 30 -> 60 -> 144 -> unlimited -> VSync ...
+    switch (m_fpsCap) {
+    case 0:   m_fpsCap = 30;  break;
+    case 30:  m_fpsCap = 60;  break;
+    case 60:  m_fpsCap = 144; break;
+    case 144: m_fpsCap = -1;  break;
+    default:  m_fpsCap = 0;   break;
+    }
+    glfwSwapInterval(m_fpsCap == 0 ? 1 : 0);
+    if (m_fpsCap == 0) std::cout << "[Game] Frame cap: VSync\n";
+    else if (m_fpsCap < 0) std::cout << "[Game] Frame cap: unlimited\n";
+    else std::cout << "[Game] Frame cap: " << m_fpsCap << " FPS\n";
+}
+
+void Game::startSpeedTest()
+{
+    // Walk straight forward from the scene start for 1 second of real time.
+    m_player.placeAt(activeScene().playerStart, activeScene().playerStartYaw);
+    m_speedTest = SpeedTest{};
+    m_speedTest.active = true;
+    m_speedTest.startPos = m_player.getPosition();
+    std::cout << "[SpeedTest] Walking forward for 1 second...\n";
+}
+
+void Game::updateSpeedTest()
+{
+    if (!m_speedTest.active) {
+        return;
+    }
+    m_speedTest.elapsed += m_deltaTime;
+    m_speedTest.frames++;
+    if (m_player.hitBoundaryThisFrame()) {
+        m_speedTest.touchedWall = true;
+    }
+    if (m_speedTest.elapsed < 1.0) {
+        return;
+    }
+
+    const glm::vec3 delta = m_player.getPosition() - m_speedTest.startPos;
+    const double distance = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+    const double seconds = m_speedTest.elapsed;
+    std::printf("[SpeedTest] %d frames in %.3f s (avg %.1f FPS): distance %.3f m, "
+                "speed %.3f m/s (expected %.3f m/s)%s\n",
+                m_speedTest.frames, seconds, m_speedTest.frames / seconds,
+                distance, distance / seconds, static_cast<double>(Player::MOVE_SPEED),
+                m_speedTest.touchedWall ? "  [hit a boundary - result invalid]" : "");
+    m_speedTest.active = false;
+}
+
+void Game::printHelp() const
+{
+    std::cout <<
+        "------------------------------------------------------------\n"
+        " Controls\n"
+        "   W / S          walk forward / backward\n"
+        "   A / D          strafe left / right\n"
+        "   Left / Right   turn (yaw)\n"
+        "   Up / Down      look up / down (pitch, clamped to +-89)\n"
+        "   1 / 2          Ward / Operating Room\n"
+        "   B              show / hide the nurse body (debug)\n"
+        "   F1             this help\n"
+        "   F2             frame cap: VSync -> 30 -> 60 -> 144 -> unlimited\n"
+        "   F5             speed test: walk forward for exactly ~1 s and print distance\n"
+        "   Esc            quit\n"
+        "------------------------------------------------------------\n";
+}
+
+// -----------------------------------------------------------------------------
+// Shutdown: GPU objects must be freed BEFORE the OpenGL context is destroyed.
+// -----------------------------------------------------------------------------
+void Game::shutdown()
+{
+    if (m_window) {
+        glfwMakeContextCurrent(m_window);
+        m_scenes.clear();
+        m_models.clear();
+        TextureCache::clear();
+        m_shader.reset();
+        glfwDestroyWindow(m_window);
+        m_window = nullptr;
+    }
+    glfwTerminate(); // safe to call even if glfwInit failed
+    m_initialized = false;
+}

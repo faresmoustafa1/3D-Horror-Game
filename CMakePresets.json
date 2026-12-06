@@ -1,0 +1,32 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "vs2022-vcpkg",
+      "displayName": "Visual Studio 2022 + vcpkg (x64)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/vs2022",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "x64-windows"
+      }
+    },
+    {
+      "name": "ninja-fetch",
+      "displayName": "Ninja + FetchContent (no vcpkg; MinGW / any compiler)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "HORROR_FETCH_DEPS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "vs2022-debug",   "configurePreset": "vs2022-vcpkg", "configuration": "Debug" },
+    { "name": "vs2022-release", "configurePreset": "vs2022-vcpkg", "configuration": "Release" },
+    { "name": "ninja-release",  "configurePreset": "ninja-fetch" }
+  ]
+}

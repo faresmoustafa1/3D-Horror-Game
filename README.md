@@ -1,0 +1,118 @@
+# Abandoned Hospital — DMET 502 Project 2 (Part A: Core & Player)
+
+C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · Dear ImGui (linked for later)
+
+## Folder layout
+
+```
+3D-Horror-Game/
+├── CMakeLists.txt          build script (vcpkg OR automatic download)
+├── CMakePresets.json       ready-made configs: "vs2022-vcpkg" and "ninja-fetch"
+├── vcpkg.json              library list for vcpkg manifest mode
+├── README.md               this file
+├── HANDOFF.md              guide for teammates (camera / interaction / lighting)
+├── AI_CONTEXT_PART_A.md    full API + rules to give to an AI helping a teammate
+├── shaders/                basic.vert, basic.frag (test shaders)
+├── assets/                 NOT submitted - put your downloaded files here
+│   ├── models/             player/nurse/, ward/<prop>/, or/<prop>/
+│   └── textures/           ward/, or/  (floor, wall, ceiling images)
+└── src/
+    ├── main.cpp
+    ├── core/      Game (main loop, owns everything), Input (edge detection), Paths
+    ├── graphics/  Shader, Texture (cache + checker), Mesh, Model, ModelLibrary, Primitives
+    ├── world/     GameObject, Scene, SceneFactory, AssetPaths (all file names)
+    ├── player/    Player (movement, yaw/pitch, boundaries)
+    └── camera/    Camera (temporary first-person camera)
+```
+
+## Asset paths
+
+* Every file name used by the game is in **`src/world/AssetPaths.h`**, relative to `assets/`.
+* The project root (folder with `assets/` and `shaders/`) is found in this order:
+  `--root <dir>` → env var `HOSPITAL_ROOT` → the CMake source folder → current folder.
+* A missing model shows a magenta/black **checker cube**, a missing texture shows the
+  **checker texture**; both print a `WARNING` in the console. The game never crashes on assets.
+* Expected default files (change them in `AssetPaths.h`):
+
+| Scene | Object | Default path (under `assets/`) |
+|---|---|---|
+| Player | Nurse | `models/player/nurse/nurse.fbx` |
+| Ward | Bed, wheelchair, IV stand, curtain, cabinet, bedside table, heart monitor, visitor chair | `models/ward/<name>/<name>.obj` |
+| Ward | Tiled floor (optional model) | `models/ward/tiled_floor/tiled_floor.obj` |
+| Ward | Floor / wall / ceiling images | `textures/ward/floor_tiles.jpg`, `wall_paint.jpg`, `ceiling.jpg` |
+| OR | Operating table, surgical lamp, tool tray, oxygen tank, sink, stretcher, X-ray board, trolley | `models/or/<name>/<name>.obj` |
+| OR | Floor / wall / ceiling images | `textures/or/floor_tiles.jpg`, `wall_tiles.jpg`, `ceiling.jpg` |
+
+Textures referenced by a model are searched: relative to the model → next to the model →
+`<model folder>/textures/` → `assets/textures/`.
+
+## Build — Windows, Visual Studio 2022 + vcpkg (recommended)
+
+One-time vcpkg install (PowerShell):
+
+```powershell
+git clone https://github.com/microsoft/vcpkg C:\vcpkg
+C:\vcpkg\bootstrap-vcpkg.bat
+setx VCPKG_ROOT C:\vcpkg
+```
+
+Close and reopen Visual Studio / the terminal so `VCPKG_ROOT` is visible. Then either:
+
+**A. Inside Visual Studio:** *File → Open → Folder…* → pick `3D-Horror-Game`. VS reads
+`CMakePresets.json`; choose the **"Visual Studio 2022 + vcpkg (x64)"** preset in the toolbar.
+The first configure installs the libraries from `vcpkg.json` (takes several minutes once).
+Select `AbandonedHospital.exe` as the startup item and press **F5**.
+
+**B. From a "Developer PowerShell for VS 2022":**
+
+```powershell
+cmake --preset vs2022-vcpkg
+cmake --build --preset vs2022-release
+.\build\vs2022\Release\AbandonedHospital.exe
+```
+
+## Build — plain CMake without vcpkg (MinGW, VS Code, Linux, macOS)
+
+Needs git, Python 3 (GLAD generates its loader with it), CMake ≥ 3.20 and Ninja.
+The libraries are downloaded and compiled automatically the first time (Assimp takes a few minutes).
+
+```powershell
+cmake --preset ninja-fetch
+cmake --build --preset ninja-release
+.\build\ninja\AbandonedHospital.exe
+```
+
+Equivalent without presets:
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHORROR_FETCH_DEPS=ON
+cmake --build build
+```
+
+## Running
+
+```powershell
+.\build\ninja\AbandonedHospital.exe --root "C:\path\to\3D-Horror-Game" --fps 30
+```
+
+| Key | Action |
+|---|---|
+| W / S | walk forward / backward |
+| A / D | strafe left / right |
+| ← / → | turn (yaw) |
+| ↑ / ↓ | look up / down (pitch, clamped ±89°) |
+| 1 / 2 | switch to Ward / Operating Room |
+| B | show / hide nurse body (debug) |
+| F1 | print controls |
+| F2 | frame cap: VSync → 30 → 60 → 144 → unlimited |
+| F5 | speed test: walks forward ~1 s and prints the distance |
+| Esc | quit |
+
+The window title shows scene, FPS, frame cap, position, yaw/pitch and `BOUNDARY` while
+you push against a wall.
+
+## Submission
+
+Zip `[Team name]-[Name of one team member].zip` with all `.h/.cpp`, `CMakeLists.txt`,
+`CMakePresets.json`, `vcpkg.json` **and the `shaders/` folder** (the game needs the shaders).
+Do not include `assets/` or `build/`.

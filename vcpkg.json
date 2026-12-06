@@ -1,0 +1,16 @@
+{
+  "name": "abandoned-hospital",
+  "version-string": "0.1.0",
+  "description": "DMET 502 Project 2 - 3D world navigation with a horror effect",
+  "dependencies": [
+    "glfw3",
+    "glm",
+    "glad",
+    "assimp",
+    "stb",
+    {
+      "name": "imgui",
+      "features": [ "glfw-binding", "opengl3-binding" ]
+    }
+  ]
+}
