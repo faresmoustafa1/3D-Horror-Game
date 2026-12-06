@@ -11,7 +11,7 @@ C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · De
 ├── vcpkg.json              library list for vcpkg manifest mode
 ├── README.md               this file
 ├── HANDOFF.md              guide for teammates (camera / interaction / lighting)
-├── AI_CONTEXT_PART_A.md    full API + rules to give to an AI helping a teammate
+├── AI_CONTEXT.md           full API + rules per part (PART A core, PART B camera, ...) - give it to an AI
 ├── shaders/                basic.vert, basic.frag (test shaders)
 ├── assets/                 NOT submitted - put your downloaded files here
 │   ├── models/             player/nurse/, ward/<prop>/, or/<prop>/

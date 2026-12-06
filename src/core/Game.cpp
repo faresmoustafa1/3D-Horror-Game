@@ -136,8 +136,9 @@ bool Game::init()
     std::cout << "[Game] Ready: " << m_models.size() << " models, "
               << TextureCache::size() << " textures, " << m_scenes.size() << " scenes.\n";
 
-    // Camera member: hook here (e.g. ImGui_ImplGlfw_InitForOpenGL(m_window, true);
-    //                               ImGui_ImplOpenGL3_Init("#version 330 core");)
+    // Camera member: on-screen camera buttons (Dear ImGui). If this fails the
+    // game still runs and the T / F / G / V keys still work.
+    m_cameraUI.init(m_window);
     // Lighting/Horror member: hook here (load extra shaders, sounds, etc.)
 
     m_fpsCap = m_initialFpsCap;
@@ -221,10 +222,52 @@ void Game::processInput()
     if (m_input.isDown(GLFW_KEY_DOWN)) in.look -= 1.0f;
     m_playerInput = in;
 
-    // Camera member: V toggles first person <-> third person.
-    if (m_input.wasPressed(GLFW_KEY_V)) {
-        m_camera.toggleFirstThirdPerson();
+    // Camera member: T / F / G = top / front / side view,
+    //                V = perspective (first <-> third person, or back from a view).
+    const CameraMode cameraBefore = m_camera.getMode();
+    if (m_input.wasPressed(GLFW_KEY_T)) m_camera.setMode(CameraMode::Top);
+    if (m_input.wasPressed(GLFW_KEY_F)) m_camera.setMode(CameraMode::Front);
+    if (m_input.wasPressed(GLFW_KEY_G)) m_camera.setMode(CameraMode::Side);
+    if (m_input.wasPressed(GLFW_KEY_V)) m_camera.perspectiveButton();
+    if (m_camera.getMode() != cameraBefore) {
         std::cout << "[Camera] " << m_camera.getModeName() << "\n";
+    }
+
+    // Camera member - DEBUG until the Interaction member hooks up E:
+    // J glides the camera to the nearest object, J again glides back.
+    if (m_input.wasPressed(GLFW_KEY_J)) {
+        if (m_camera.isFocusing() && !m_camera.isReturning()) {
+            m_camera.endFocus();
+        } else {
+            Scene& scene = activeScene();
+            GameObject* nearest = nullptr;
+            float nearestDist = 1e9f;
+            for (auto& obj : scene.objects) {
+                const float d = glm::distance(obj->position, m_player.getPosition());
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearest = obj.get();
+                }
+            }
+            if (nearest) {
+                glm::vec3 eye, target;
+                m_camera.autoFocusPose(*nearest, m_player.getPosition(), scene.bounds, eye, target);
+                m_camera.startFocus(eye, target);
+                std::cout << "[Camera] Focus (debug J): " << nearest->name << "\n";
+            }
+        }
+    }
+
+    // Camera member - DEBUG until the Lighting/Horror member adds the horror
+    // key (H): K switches the shared horror flag so the camera shake can be tested.
+    if (m_input.wasPressed(GLFW_KEY_K)) {
+        setHorrorActive(!isHorrorActive());
+        std::cout << "[Camera] Horror flag (debug K): " << (isHorrorActive() ? "ON" : "OFF") << "\n";
+    }
+
+    // Camera member: the player stands still while the camera is focused on an object.
+    if (m_camera.isFocusing()) {
+        m_playerInput = PlayerInput{};
     }
     // Interaction member: hook here (e.g. if (m_input.wasPressed(GLFW_KEY_E)) ...).
 }
@@ -256,8 +299,11 @@ void Game::update()
     //   - use m_player.getPosition() / getFlatFront() / getFront()
     //   - reset an object with obj->resetToInitial()
 
-    // Camera member: place the camera for the current mode (first/third person).
-    m_camera.update(m_player, scene.bounds, dt);
+    // Camera member: place the camera for the current mode
+    // (first/third person or top/front/side view). While the horror flag is
+    // on, the camera shakes (Lighting/Horror member only toggles the flag).
+    m_camera.setHorrorMode(m_horrorActive);
+    m_camera.update(m_player, scene, dt);
 
     // Lighting/Horror member: hook here
     //   - animate scene.lights (flicker, color shifts) using dt / time()
@@ -292,7 +338,8 @@ void Game::render()
     m_player.draw(*m_shader);
 
     // Lighting/Horror member: hook here (post-processing / screen effects).
-    // Camera member: hook here (ImGui: NewFrame ... Render, drawn LAST).
+    // Camera member: camera buttons, drawn LAST so they are on top of everything.
+    m_cameraUI.draw(m_camera);
 }
 
 // -----------------------------------------------------------------------------
@@ -317,8 +364,10 @@ void Game::switchScene(int index)
     // Everything is already loaded, so switching is instant and safe to spam.
     std::cout << "[Game] Switched to scene " << (index + 1) << ": " << scene.name << "\n";
 
-    // Camera member: the player teleported, so don't glide across the room.
+    // Camera member: the player teleported, so don't glide across the room,
+    // and drop any focus on an object of the old scene.
     m_camera.snapNextFrame();
+    m_camera.cancelFocus();
     // Interaction member: hook here (cancel any running interaction).
     // Lighting/Horror member: hook here (switch light set, ambience sound).
 }
@@ -401,6 +450,7 @@ void Game::startSpeedTest()
 {
     // Walk straight forward from the scene start for 1 second of real time.
     m_player.placeAt(activeScene().playerStart, activeScene().playerStartYaw);
+    m_camera.snapNextFrame(); // Camera member: teleport, so no third-person glide
     m_speedTest = SpeedTest{};
     m_speedTest.active = true;
     m_speedTest.startPos = m_player.getPosition();
@@ -442,7 +492,11 @@ void Game::printHelp() const
         "   Left / Right   turn (yaw)\n"
         "   Up / Down      look up / down (pitch, clamped to +-89)\n"
         "   1 / 2          Ward / Operating Room\n"
-        "   V              camera: first person <-> third person\n"
+        "   V              camera: first person <-> third person (or back from a view)\n"
+        "   T / F / G      camera: top / front / side view of the whole room\n"
+        "                  (or click the Top / Front / Side / Perspective buttons)\n"
+        "   J              debug: focus camera on the nearest object / back\n"
+        "   K              debug: horror flag on / off (camera shake)\n"
         "   B              show / hide the nurse body (debug)\n"
         "   F1             this help\n"
         "   F2             frame cap: VSync -> 30 -> 60 -> 144 -> unlimited\n"
@@ -458,6 +512,7 @@ void Game::shutdown()
 {
     if (m_window) {
         glfwMakeContextCurrent(m_window);
+        m_cameraUI.shutdown(); // Camera member: free ImGui while the context exists
         m_scenes.clear();
         m_models.clear();
         TextureCache::clear();
