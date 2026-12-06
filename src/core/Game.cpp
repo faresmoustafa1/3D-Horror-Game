@@ -221,8 +221,11 @@ void Game::processInput()
     if (m_input.isDown(GLFW_KEY_DOWN)) in.look -= 1.0f;
     m_playerInput = in;
 
-    // Camera member: hook here (e.g. key to switch first/third person,
-    //                           mouse look, ImGui camera panel).
+    // Camera member: V toggles first person <-> third person.
+    if (m_input.wasPressed(GLFW_KEY_V)) {
+        m_camera.toggleFirstThirdPerson();
+        std::cout << "[Camera] " << m_camera.getModeName() << "\n";
+    }
     // Interaction member: hook here (e.g. if (m_input.wasPressed(GLFW_KEY_E)) ...).
 }
 
@@ -253,9 +256,8 @@ void Game::update()
     //   - use m_player.getPosition() / getFlatFront() / getFront()
     //   - reset an object with obj->resetToInitial()
 
-    // Camera member: hook here
-    //   Replace this line with your camera system (first/third person, inspect).
-    m_camera.followFirstPerson(m_player);
+    // Camera member: place the camera for the current mode (first/third person).
+    m_camera.update(m_player, scene.bounds, dt);
 
     // Lighting/Horror member: hook here
     //   - animate scene.lights (flicker, color shifts) using dt / time()
@@ -315,7 +317,8 @@ void Game::switchScene(int index)
     // Everything is already loaded, so switching is instant and safe to spam.
     std::cout << "[Game] Switched to scene " << (index + 1) << ": " << scene.name << "\n";
 
-    // Camera member: hook here (reset camera mode / position for the new scene).
+    // Camera member: the player teleported, so don't glide across the room.
+    m_camera.snapNextFrame();
     // Interaction member: hook here (cancel any running interaction).
     // Lighting/Horror member: hook here (switch light set, ambience sound).
 }
@@ -357,8 +360,9 @@ void Game::updateWindowTitle()
     const glm::vec3 p = m_player.getPosition();
     char title[256];
     std::snprintf(title, sizeof(title),
-                  "%s | [%d] %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
+                  "%s | [%d] %s | %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
                   WINDOW_TITLE, m_activeSceneIndex + 1, activeScene().name.c_str(),
+                  m_camera.getModeName(),
                   m_shownFps, cap, p.x, p.z, m_player.getYaw(), m_player.getPitch(),
                   m_player.hitBoundaryThisFrame() ? " | BOUNDARY" : "");
     glfwSetWindowTitle(m_window, title);
@@ -438,6 +442,7 @@ void Game::printHelp() const
         "   Left / Right   turn (yaw)\n"
         "   Up / Down      look up / down (pitch, clamped to +-89)\n"
         "   1 / 2          Ward / Operating Room\n"
+        "   V              camera: first person <-> third person\n"
         "   B              show / hide the nurse body (debug)\n"
         "   F1             this help\n"
         "   F2             frame cap: VSync -> 30 -> 60 -> 144 -> unlimited\n"
