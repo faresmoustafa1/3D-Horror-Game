@@ -109,24 +109,27 @@ glm::vec3 Camera::thirdPersonEye(const Player& player, const SceneBounds& bounds
     // Orbit point: the nurse's neck/head.
     const glm::vec3 pivot = player.getPosition() + glm::vec3(0.0f, TP_PIVOT_HEIGHT, 0.0f);
 
-    // Behind her (opposite of where she looks, so looking down lifts the
-    // camera up), shifted over the right shoulder and a little higher.
-    const glm::vec3 desired = pivot
-                            - player.getFront() * TP_DISTANCE
-                            + player.getRight() * TP_SHOULDER
-                            + glm::vec3(0.0f, TP_HEIGHT, 0.0f);
+    // Done in two moves so a wall BEHIND her only shortens the distance and
+    // never the shoulder shift (she stays on the left of the screen):
+    //   1. from the pivot, over the right shoulder and a little higher;
+    //   2. from there, straight back (opposite of where she looks, so looking
+    //      down lifts the camera up).
+    // Each move stops early at the walls, floor or ceiling. The pivot is always
+    // inside (the player is clamped 0.3 m from the walls), so the result is too.
+    const glm::vec3 shoulder = moveInsideRoom(
+        pivot, player.getRight() * TP_SHOULDER + glm::vec3(0.0f, TP_HEIGHT, 0.0f), bounds);
+    return moveInsideRoom(shoulder, -player.getFront() * TP_DISTANCE, bounds);
+}
 
-    // Walk from the pivot toward `desired` and stop early at the walls,
-    // floor or ceiling. The pivot is always inside (the player is clamped
-    // 0.3 m from the walls), so the result is always inside the room.
-    const glm::vec3 offset = desired - pivot;
-    float t = 1.0f;
-    limitAxis(pivot.x, offset.x, bounds.minX + TP_WALL_MARGIN, bounds.maxX - TP_WALL_MARGIN, t);
-    limitAxis(pivot.z, offset.z, bounds.minZ + TP_WALL_MARGIN, bounds.maxZ - TP_WALL_MARGIN, t);
-    limitAxis(pivot.y, offset.y, TP_MIN_HEIGHT, TP_MAX_HEIGHT, t);
+glm::vec3 Camera::moveInsideRoom(const glm::vec3& start, const glm::vec3& offset,
+                                 const SceneBounds& bounds)
+{
+    float t = 1.0f; // 1 = the whole move fits, 0.5 = only half of it, ...
+    limitAxis(start.x, offset.x, bounds.minX + TP_WALL_MARGIN, bounds.maxX - TP_WALL_MARGIN, t);
+    limitAxis(start.z, offset.z, bounds.minZ + TP_WALL_MARGIN, bounds.maxZ - TP_WALL_MARGIN, t);
+    limitAxis(start.y, offset.y, TP_MIN_HEIGHT, TP_MAX_HEIGHT, t);
     t = std::max(t, 0.0f);
-
-    return pivot + offset * t;
+    return start + offset * t;
 }
 
 void Camera::followThirdPerson(const Player& player, const SceneBounds& bounds, float dt)

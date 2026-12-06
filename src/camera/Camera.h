@@ -87,6 +87,11 @@ private:
     // Where the third-person camera WANTS to be this frame (inside the room).
     glm::vec3 thirdPersonEye(const Player& player, const SceneBounds& bounds) const;
 
+    // Returns start + offset, cut short so it stops TP_WALL_MARGIN before any
+    // wall and stays between the floor and ceiling limits. `start` must be inside.
+    static glm::vec3 moveInsideRoom(const glm::vec3& start, const glm::vec3& offset,
+                                    const SceneBounds& bounds);
+
     float m_fovDeg;
     float m_near;
     float m_far;
