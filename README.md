@@ -13,8 +13,8 @@ C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · De
 ├── HANDOFF.md              guide for teammates (camera / interaction / lighting)
 ├── AI_CONTEXT.md           full API + rules per part (PART A core, PART B camera, ...) - give it to an AI
 ├── shaders/                basic.vert, basic.frag (test shaders)
-├── assets/                 NOT submitted - put your downloaded files here
-│   ├── models/             player/nurse/, ward/<prop>/, or/<prop>/
+├── assets/                 game-ready models and room textures
+│   ├── models/             player/, ward/, or/ (.glb files)
 │   └── textures/           ward/, or/  (floor, wall, ceiling images)
 └── src/
     ├── main.cpp
@@ -24,6 +24,17 @@ C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · De
     ├── player/    Player (movement, yaw/pitch, boundaries)
     └── camera/    Camera (temporary first-person camera)
 ```
+
+## Clone the playable branch
+
+```cmd
+git clone --branch horror https://github.com/faresmoustafa1/3D-Horror-Game.git
+cd 3D-Horror-Game
+```
+
+The branch includes the prepared assets and shaders. Follow a build option below
+to compile the executable. See [the asset inventory and credits](MEMBER_C_TESTING.md#asset-inventory)
+for the original sources.
 
 ## Asset paths
 
@@ -36,11 +47,11 @@ C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · De
 
 | Scene | Object | Default path (under `assets/`) |
 |---|---|---|
-| Player | Nurse | `models/player/nurse/nurse.fbx` |
-| Ward | Bed, wheelchair, IV stand, curtain, cabinet, bedside table, heart monitor, visitor chair | `models/ward/<name>/<name>.obj` |
+| Player | Nurse | `models/player/nurse.glb` |
+| Ward | Bed, wheelchair, IV stand, curtain, cabinet, bedside table, heart monitor, visitor chair | `models/ward/<name>.glb` |
 | Ward | Tiled floor (optional model) | `models/ward/tiled_floor/tiled_floor.obj` |
 | Ward | Floor / wall / ceiling images | `textures/ward/floor_tiles.jpg`, `wall_paint.jpg`, `ceiling.jpg` |
-| OR | Operating table, surgical lamp, tool tray, oxygen tank, sink, stretcher, X-ray board, trolley | `models/or/<name>/<name>.obj` |
+| OR | Operating table, surgical lamp, instrument trolley, anaesthesia machine, kick bucket, stool, supply pendant, equipment cart | `models/or/<name>.glb` |
 | OR | Floor / wall / ceiling images | `textures/or/floor_tiles.jpg`, `wall_tiles.jpg`, `ceiling.jpg` |
 
 Textures referenced by a model are searched: relative to the model → next to the model →

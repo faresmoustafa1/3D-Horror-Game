@@ -6,8 +6,23 @@ vcpkg_installed/
 CMakeSettings.json
 *.user
 
-# Assets are not submitted (only .h/.cpp are). Keep the folder layout only.
-assets/models/*
-assets/textures/*
-!assets/models/.gitkeep
-!assets/textures/.gitkeep
+# Keep evaluation assets in Git. Ignore other local downloads and source models.
+/assets/models/*
+/assets/textures/*
+!/assets/models/.gitkeep
+!/assets/textures/.gitkeep
+!/assets/models/player/
+!/assets/models/ward/
+!/assets/models/or/
+!/assets/textures/ward/
+!/assets/textures/or/
+/assets/models/player/*
+/assets/models/ward/*
+/assets/models/or/*
+/assets/textures/ward/*
+/assets/textures/or/*
+!/assets/models/player/nurse.glb
+!/assets/models/ward/*.glb
+!/assets/models/or/*.glb
+!/assets/textures/ward/*.jpg
+!/assets/textures/or/*.jpg

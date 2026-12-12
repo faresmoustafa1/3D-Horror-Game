@@ -17,7 +17,7 @@ $env:PYTHONUTF8 = "1"
 .\build\ninja\AbandonedHospital.exe --root .
 ```
 
-For a fresh checkout with CMake, Ninja, MinGW and Python on PATH, first run `cmake --preset ninja-fetch`. The first configure fetches the project dependencies. Copy the prepared `assets/` tree over when moving to another checkout. Each GLB here contains its own color images, and the room shell JPGs belong under `assets/textures/ward/` and `assets/textures/or/`.
+For a fresh checkout with CMake, Ninja, MinGW and Python on PATH, first run `cmake --preset ninja-fetch`. The first configure fetches the project dependencies. The `horror` branch includes the prepared assets and shaders. Each GLB here contains its own color images, and the room shell JPGs belong under `assets/textures/ward/` and `assets/textures/or/`.
 
 ## Asset inventory
 
@@ -30,7 +30,7 @@ For a fresh checkout with CMake, Ninja, MinGW and Python on PATH, first run `cma
 
 The Ward curtain contains the rail and one curtain side from the combined curtain-and-monitor model. The cabinet comes from the office collection. The smaller standalone monitor uses a new rubber texture for its untextured wheel material. The untextured hospital bed uses enamel and cloth color maps. The larger monitor, office furniture outside the selected cabinet, and the heavier cabinet and shock-therapy models were left out. The Ward visitor prop is a four-seat waiting bench.
 
-The operating-room source required meshopt and KTX2 decoders during preparation. Each delivered prop now uses ordinary glTF vertex data and an embedded, weathered JPEG so the game can load it with its existing Assimp and stb_image pipeline. The two downloaded model sources are CC0. The user-supplied Ward assets remain local to this evaluation checkout.
+The operating-room source required meshopt and KTX2 decoders during preparation. Each delivered prop now uses ordinary glTF vertex data and an embedded, weathered JPEG so the game can load it with its existing Assimp and stb_image pipeline. The two downloaded model sources are CC0. The prepared Ward models come from the supplied archive. The original source files are stored separately.
 
 ## Playtest in order
 
