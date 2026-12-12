@@ -42,6 +42,36 @@ SoundCue interactionCue(const GameObject& object)
     if (object.interaction == Interaction::Color) return SoundCue::Monitor;
     return SoundCue::Metal;
 }
+
+// ---- Lighting -----------------------------------------------------------------
+// Ambient (light that reaches everything). Kept low so the three real lights
+// (moon, ceiling lamp, flashlight) stand out clearly on the textured models.
+constexpr float AMBIENT_NORMAL = 0.30f;
+constexpr float AMBIENT_HORROR = 0.22f;
+
+// Ceiling lamp color presets, cycled with N (multiplied with the lamp's own color).
+const glm::vec3 LAMP_COLORS[] = {
+    { 1.00f, 1.00f, 1.00f },   // warm (the lamp's own color)
+    { 0.75f, 0.92f, 1.20f },   // cold white
+    { 0.60f, 1.15f, 0.55f },   // sickly green
+    { 0.45f, 0.55f, 1.25f },   // dim blue
+};
+const char* const LAMP_COLOR_NAMES[] = { "warm", "cold white", "sickly green", "dim blue" };
+constexpr int LAMP_COLOR_COUNT = 4;
+constexpr float LAMP_LEVEL_STEP = 0.25f;
+constexpr float LAMP_LEVEL_MAX = 2.0f;
+
+// Automatic light effect outside horror mode: the old ceiling tube is steady,
+// but every 6.3 s it stutters (blinks) for about half a second. Time-based.
+float lampStutter(float time)
+{
+    const float t = std::fmod(time, 6.3f);
+    if (t > 0.45f) {
+        return 1.0f;
+    }
+    return std::sin(t * 70.0f) > 0.0f ? 1.0f : 0.45f;
+}
+
 } // namespace
 
 Game* Game::s_instance = nullptr;
@@ -144,6 +174,10 @@ bool Game::init()
     // game still runs and the T / F / G / V keys still work.
     m_cameraUI.init(m_window);
     m_soundEffects.init();
+    // Game aim: count every interactive object in both rooms.
+    for (int i = 0; i < sceneCount(); ++i) {
+        m_objectives.addScene(sceneAt(i), i);
+    }
 
     m_fpsCap = m_initialFpsCap;
     glfwSwapInterval(m_fpsCap == 0 ? 1 : 0);
@@ -243,6 +277,17 @@ void Game::processInput()
         std::cout << "[Flashlight] " << (m_flashlightHigh ? "HIGH" : "LOW") << '\n';
     }
 
+    // Ceiling lamp: [ / ] dim / brighten, N = next color.
+    if (m_input.wasPressed(GLFW_KEY_LEFT_BRACKET) || m_input.wasPressed(GLFW_KEY_RIGHT_BRACKET)) {
+        const float step = m_input.wasPressed(GLFW_KEY_RIGHT_BRACKET) ? LAMP_LEVEL_STEP : -LAMP_LEVEL_STEP;
+        m_lampLevel = glm::clamp(m_lampLevel + step, 0.0f, LAMP_LEVEL_MAX);
+        std::cout << "[Ceiling lamp] brightness " << static_cast<int>(m_lampLevel * 100.0f + 0.5f) << "%\n";
+    }
+    if (m_input.wasPressed(GLFW_KEY_N)) {
+        m_lampColor = (m_lampColor + 1) % LAMP_COLOR_COUNT;
+        std::cout << "[Ceiling lamp] color " << LAMP_COLOR_NAMES[m_lampColor] << '\n';
+    }
+
     if (m_input.wasPressed(GLFW_KEY_H)) {
         setHorrorActive(!isHorrorActive());
         std::cout << "[Horror] " << (isHorrorActive() ? "ON" : "OFF") << '\n';
@@ -260,9 +305,11 @@ void Game::setHorrorActive(bool active)
 
     m_horrorActive = active;
     if (active) {
-        m_soundEffects.play(SoundCue::Horror);
+        m_soundEffects.play(SoundCue::Horror);    // short sting
+        m_soundEffects.startHorrorMusic();        // + looping horror music (fades in)
     } else {
         m_soundEffects.stop(SoundCue::Horror);
+        m_soundEffects.stopHorrorMusic();         // fades out
     }
 }
 
@@ -282,6 +329,16 @@ void Game::update()
 
     // Move/turn the player, then clamp to this scene's boundaries.
     m_player.update(m_playerInput, dt, scene.bounds);
+    // Furniture blocks the player too (props above head height don't).
+    {
+        const glm::vec3 feet = m_player.getPosition();
+        glm::vec3 pushed = scene.pushOutOfProps(feet, Player::BODY_RADIUS, Player::BODY_HEIGHT);
+        if (pushed != feet) {
+            bool clamped = false;
+            pushed = scene.bounds.clamp(pushed, Player::BODY_RADIUS, clamped);
+            m_player.pushTo(pushed, true);
+        }
+    }
     updateSpeedTest();
     const Player::Footstep footstep = m_player.footstepThisFrame();
     if (footstep != Player::Footstep::None) {
@@ -295,6 +352,7 @@ void Game::update()
     const GameObject* animated = m_interactions.update(scene, m_player, m_camera,
                                                        m_input.wasPressed(GLFW_KEY_E), m_horrorActive, dt);
     if (m_interactions.active()) m_speedTest.active = false;
+    m_objectives.update(m_activeSceneIndex, m_interactions);
 
     // Camera member: place the camera for the current mode
     // (first/third person or top/front/side view). While the horror flag is
@@ -326,7 +384,7 @@ void Game::render()
     m_shader->setVec3("uViewPos", m_camera.getPosition());
     m_shader->setVec3("uWindowCenter", scene.moonWindowCenter);
     m_shader->setVec3("uWindowHalfSize", glm::vec3(scene.moonWindowHalfSize, 0.0f));
-    m_shader->setFloat("uAmbient", m_horrorActive ? 0.24f : 0.39f);
+    m_shader->setFloat("uAmbient", m_horrorActive ? AMBIENT_HORROR : AMBIENT_NORMAL);
     const int lightCount = static_cast<int>(glm::min(scene.lights.size(), size_t{8}));
     m_shader->setInt("uLightCount", lightCount);
     for (int i = 0; i < lightCount; ++i) {
@@ -334,9 +392,13 @@ void Game::render()
         const std::string uniform = "uLights[" + std::to_string(i) + "].";
         const bool point = light.type == LightPlaceholder::Type::Point;
         const bool spot = light.type == LightPlaceholder::Type::Spot;
-        const float flicker = m_horrorActive && (point || spot)
-            ? 0.52f + 0.28f * std::sin(8.0f * time + i) + 0.18f * std::sin(23.0f * time)
-            : 1.0f;
+        // Horror: point + spot flicker hard. Normal: the ceiling lamp stutters now and then.
+        float flicker = 1.0f;
+        if (m_horrorActive && (point || spot)) {
+            flicker = 0.52f + 0.28f * std::sin(8.0f * time + i) + 0.18f * std::sin(23.0f * time);
+        } else if (point) {
+            flicker = lampStutter(time);
+        }
         const glm::vec3 position = spot
             ? m_player.getEyePosition() + 0.13f * m_player.getRight() - glm::vec3(0, 0.14f, 0)
             : light.position;
@@ -345,9 +407,14 @@ void Game::render()
             direction = glm::normalize(direction + m_player.getRight() * (0.075f * std::sin(2.6f * time))
                                                   + glm::vec3(0, 0.04f * std::sin(3.2f * time), 0));
         }
-        const glm::vec3 color = m_horrorActive && point
-            ? light.color * glm::vec3(1.0f, 0.20f, 0.16f) : light.color;
-        const float level = spot && !m_flashlightHigh ? 0.28f : 1.0f;
+        // Ceiling lamp color preset (N), then horror turns it red.
+        glm::vec3 color = point ? light.color * LAMP_COLORS[m_lampColor] : light.color;
+        if (m_horrorActive && point) {
+            color *= glm::vec3(1.0f, 0.20f, 0.16f);
+        }
+        float level = 1.0f;
+        if (spot && !m_flashlightHigh) level = 0.28f;   // L key
+        if (point) level = m_lampLevel;                  // [ / ] keys
         const float intensity = light.enabled ? light.intensity * flicker * level : 0.0f;
         if (point && scene.ceilingFixture) {
             scene.ceilingFixture->emission = color * intensity * 0.65f;
@@ -366,7 +433,12 @@ void Game::render()
     m_player.draw(*m_shader);
 
     // Camera member: camera buttons, drawn LAST so they are on top of everything.
-    m_cameraUI.draw(m_camera, m_interactions.available());
+    const std::string lightsLine =
+        std::string("Lights: flashlight ") + (m_flashlightHigh ? "high" : "low") + " (L)  |  lamp " +
+        std::to_string(static_cast<int>(m_lampLevel * 100.0f + 0.5f)) + "% " +
+        LAMP_COLOR_NAMES[m_lampColor] + " ([ ] N)";
+    m_cameraUI.draw(m_camera, m_interactions.available(),
+                    m_objectives.statusLine(), m_objectives.isComplete(), lightsLine);
 }
 
 // -----------------------------------------------------------------------------
@@ -436,15 +508,16 @@ void Game::updateWindowTitle()
 
     std::string status;
     if (const GameObject* object = m_interactions.active()) {
-        status += " | Inspecting " + object->name;
+        status += " | Inspecting " + object->label();
     } else if (const GameObject* object = m_interactions.available()) {
-        status += " | E: " + object->name;
+        status += " | E: " + object->label();
     }
     if (m_horrorActive) status += " | Horror";
-    if (!m_flashlightHigh) status += " | Flashlight low";
+    // (Flashlight / lamp state is shown in the on-screen panel instead, so the
+    //  title stays short enough for Windows to show it completely.)
 
     const glm::vec3 p = m_player.getPosition();
-    char title[256];
+    char title[512];
     std::snprintf(title, sizeof(title),
                   "%s | [%d] %s%s | %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
                   WINDOW_TITLE, m_activeSceneIndex + 1, activeScene().name.c_str(), status.c_str(),
@@ -534,6 +607,8 @@ void Game::printHelp() const
         "                  (or click the Top / Front / Side / Perspective buttons)\n"
         "   E              interact when close and facing a prop\n"
         "   L              switch the nurse's flashlight between high and low\n"
+        "   [ / ]          ceiling lamp dimmer / brighter (0 - 200%)\n"
+        "   N              ceiling lamp color: warm / cold white / sickly green / dim blue\n"
         "   H              toggle horror (shake, moving props and lights)\n"
         "   B              show / hide the nurse body (debug)\n"
         "   F1             this help\n"

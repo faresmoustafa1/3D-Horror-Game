@@ -1,6 +1,9 @@
 #include "audio/SoundEffects.h"
 
-#define MA_NO_DECODING
+#include "core/Paths.h"
+
+// Decoding stays ON: the horror music is an MP3 file (miniaudio has a
+// built-in MP3 decoder). The short effects are still generated in code.
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
 #define MINIAUDIO_IMPLEMENTATION
@@ -17,6 +20,14 @@ namespace {
 constexpr unsigned SAMPLE_RATE = 48000;
 constexpr double PI = 3.14159265358979323846;
 constexpr std::size_t CUE_COUNT = static_cast<std::size_t>(SoundCue::Count);
+
+const char* const HORROR_MUSIC_FILE = "audio/horror_music.mp3"; // relative to assets/
+// The recording itself is very quiet (peaks ~0.18 of full scale, measured),
+// so it is boosted ~4x (+12 dB): loud parts then peak around 0.75, no clipping.
+constexpr float HORROR_MUSIC_VOLUME = 4.0f;
+constexpr double HORROR_MUSIC_START_SECONDS = 1.0; // the file begins with 1 s of silence
+constexpr ma_uint64 HORROR_MUSIC_FADE_IN_MS = 800;
+constexpr ma_uint64 HORROR_MUSIC_FADE_OUT_MS = 1200;
 
 struct Recipe {
     double length;
@@ -133,10 +144,13 @@ struct SoundEffects::Backend {
 
     ma_engine engine{};
     std::array<Voice, CUE_COUNT> voices;
+    ma_sound music{};          // horror music, streamed from the MP3 file
+    bool musicReady = false;
     bool ready = false;
 
     ~Backend()
     {
+        if (musicReady) ma_sound_uninit(&music);
         for (auto& voice : voices) {
             if (voice.soundReady) ma_sound_uninit(&voice.sound);
             if (voice.bufferReady) ma_audio_buffer_uninit(&voice.buffer);
@@ -188,6 +202,20 @@ void SoundEffects::init()
     }
     ma_sound_set_pan(&backend->voices[static_cast<std::size_t>(SoundCue::StepLeft)].sound, -0.12f);
     ma_sound_set_pan(&backend->voices[static_cast<std::size_t>(SoundCue::StepRight)].sound, 0.12f);
+
+    // Horror music: streamed (not loaded into memory at once), looping, not 3D.
+    const std::string musicPath = Paths::asset(HORROR_MUSIC_FILE);
+    if (ma_sound_init_from_file(&backend->engine, musicPath.c_str(),
+                                MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_NO_SPATIALIZATION,
+                                nullptr, nullptr, &backend->music) == MA_SUCCESS) {
+        backend->musicReady = true;
+        ma_sound_set_looping(&backend->music, MA_TRUE);
+        ma_sound_set_volume(&backend->music, HORROR_MUSIC_VOLUME);
+    } else {
+        std::cerr << "[Audio] WARNING: could not load '" << musicPath
+                  << "'. Horror mode will play without music.\n";
+    }
+
     m_backend = std::move(backend);
     std::cout << "[Audio] Sound effects ready.\n";
 }
@@ -223,6 +251,26 @@ void SoundEffects::stop(SoundCue cue)
 {
     if (!m_backend || cue == SoundCue::Count) return;
     ma_sound_stop(&m_backend->voices[static_cast<std::size_t>(cue)].sound);
+}
+
+void SoundEffects::startHorrorMusic()
+{
+    if (!m_backend || !m_backend->musicReady) return;
+    ma_sound& music = m_backend->music;
+    // Always from the start of the music (skipping the silent first second).
+    ma_uint32 sampleRate = SAMPLE_RATE;
+    ma_sound_get_data_format(&music, nullptr, nullptr, &sampleRate, nullptr, 0);
+    ma_sound_seek_to_pcm_frame(&music, static_cast<ma_uint64>(HORROR_MUSIC_START_SECONDS * sampleRate));
+    ma_sound_set_fade_in_milliseconds(&music, 0.0f, 1.0f, HORROR_MUSIC_FADE_IN_MS);
+    ma_sound_start(&music);
+    std::cout << "[Audio] Horror music started\n";
+}
+
+void SoundEffects::stopHorrorMusic()
+{
+    if (!m_backend || !m_backend->musicReady) return;
+    ma_sound_stop_with_fade_in_milliseconds(&m_backend->music, HORROR_MUSIC_FADE_OUT_MS);
+    std::cout << "[Audio] Horror music fading out\n";
 }
 
 void SoundEffects::stopInteractions()

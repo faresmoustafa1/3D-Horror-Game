@@ -70,6 +70,26 @@ void setInteraction(Scene& scene, const char* name, Interaction interaction,
     object->focusCamPos = object->focusCamTarget + focusOffset;
 }
 
+// The name the player sees (window title, "E Inspect ..." prompt, console).
+void setDisplayName(Scene& scene, const char* name, const char* displayName)
+{
+    if (GameObject* object = scene.find(name)) {
+        object->displayName = displayName;
+    }
+}
+
+// Horror mode: how far a prop slides (meters) and how much it rocks / tilts /
+// swivels (degrees, x pitch, y yaw, z roll) on its own while horror is on.
+// Works for ANY prop (interactive or not); Interactions::update animates it.
+// Call it AFTER setInteraction() for the same prop (that one resets these values).
+void setHorrorMotion(Scene& scene, const char* name, glm::vec3 drift, glm::vec3 sway)
+{
+    if (GameObject* object = scene.find(name)) {
+        object->horrorDrift = drift;
+        object->horrorSway = sway;
+    }
+}
+
 // All pieces share the east wall's visibility rule in overview cameras.
 void addWindowedWall(Scene& scene, ModelLibrary& library, const std::string& key, GLuint wallTex)
 {
@@ -250,12 +270,14 @@ std::unique_ptr<Scene> buildWard(ModelLibrary& library)
     auto scene = std::make_unique<Scene>("Ward");
 
     // Patient bay, central aisle and waiting area.
-    scene->bounds = { -5.6f, 5.6f, -6.8f, 6.8f };
-    scene->playerStart = glm::vec3(0.0f, 0.0f, 5.9f);
+    // Compact ward (10 x 10.4 m): the old room had a big empty floor in the middle.
+    scene->bounds = { -5.6f, 5.0f, -6.8f, 3.6f };
+    // ~1.2 m from the south wall, so the third-person camera has room behind the nurse.
+    scene->playerStart = glm::vec3(0.0f, 0.0f, 2.4f);
     scene->playerStartYaw = -90.0f; // facing into the room (-Z)
     scene->clearColor = glm::vec3(0.02f, 0.02f, 0.03f);
 
-    scene->moonWindowCenter = {scene->bounds.maxX, 2.14f, 2.9f};
+    scene->moonWindowCenter = {scene->bounds.maxX, 2.14f, 1.8f};
     scene->moonWindowHalfSize = {0.65f, 1.13f};
     buildRoomShell(*scene, library, "ward", AssetPaths::WARD_FLOOR_MODEL,
                    AssetPaths::WARD_FLOOR_TEXTURE, AssetPaths::WARD_WALL_TEXTURE,
@@ -264,13 +286,15 @@ std::unique_ptr<Scene> buildWard(ModelLibrary& library)
     using namespace AssetPaths;
     const PropDef props[] = {
         { "hospital_bed",  WARD_BED,           WARD_BED_TEX,           { -3.45f, 0.0f, -3.45f },  90.0f, 1.05f },
-        { "wheelchair",    WARD_WHEELCHAIR,    WARD_WHEELCHAIR_TEX,    {  3.45f, 0.0f,  2.35f }, -25.0f, 1.00f },
+        { "wheelchair",    WARD_WHEELCHAIR,    WARD_WHEELCHAIR_TEX,    {  1.6f, 0.0f,  0.6f },  -25.0f, 1.00f },
         { "iv_stand",      WARD_IV_STAND,      WARD_IV_STAND_TEX,      { -3.55f, 0.0f, -5.15f },  15.0f, 1.95f },
         { "curtain",       WARD_CURTAIN,       WARD_CURTAIN_TEX,       { -3.65f, 0.0f, -3.65f },  90.0f, 2.60f },
-        { "cabinet",       WARD_CABINET,       WARD_CABINET_TEX,       {  4.35f, 0.0f, -6.27f }, -90.0f, 1.85f },
-        { "bedside_table", WARD_BEDSIDE_TABLE, WARD_BEDSIDE_TABLE_TEX, { -4.8f, 0.0f, -4.75f },  90.0f, 0.87f },
+        { "cabinet",       WARD_CABINET,       WARD_CABINET_TEX,       {  4.3f, 0.0f, -6.27f },  -90.0f, 1.85f },
+        // At the head of the bed on the room side, so it is visible (it used to
+        // be hidden behind the curtain in the corner).
+        { "bedside_table", WARD_BEDSIDE_TABLE, WARD_BEDSIDE_TABLE_TEX, { -4.3f, 0.0f, -2.5f },   90.0f, 0.87f },
         { "heart_monitor", WARD_HEART_MONITOR, WARD_HEART_MONITOR_TEX, { -1.6f, 0.0f, -4.15f },  15.0f, 1.36f },
-        { "visitor_chair", WARD_VISITOR_CHAIR, WARD_VISITOR_CHAIR_TEX, {  4.95f, 0.0f,  4.95f },   0.0f, 0.89f },
+        { "visitor_chair", WARD_VISITOR_CHAIR, WARD_VISITOR_CHAIR_TEX, {  2.6f, 0.0f,  3.1f },  -90.0f, 0.89f },
     };
     placeProps(*scene, library, props, sizeof(props) / sizeof(props[0]));
 
@@ -281,7 +305,32 @@ std::unique_ptr<Scene> buildWard(ModelLibrary& library)
     setInteraction(*scene, "heart_monitor", Interaction::Color, { 0.97f, 0.09f, 0.10f },
                    2.4f, 25.0f, { 1.45f, 0.77f, 0.94f });
     setInteraction(*scene, "visitor_chair", Interaction::Scale, { 0.15f, 0.26f, 0.12f },
-                   2.6f, 30.0f, { -2.33f, 0.73f, 0.64f });
+                   2.6f, 30.0f, { 0.6f, 0.75f, -2.3f });
+
+    setDisplayName(*scene, "hospital_bed", "Hospital bed");
+    setDisplayName(*scene, "wheelchair", "Wheelchair");
+    setDisplayName(*scene, "iv_stand", "IV stand");
+    setDisplayName(*scene, "curtain", "Privacy curtain");
+    setDisplayName(*scene, "cabinet", "Medicine cabinet");
+    setDisplayName(*scene, "bedside_table", "Bedside table");
+    setDisplayName(*scene, "heart_monitor", "Heart monitor");
+    setDisplayName(*scene, "visitor_chair", "Waiting bench");
+
+    // Horror: the ward comes alive (the wheelchair's creep is set above).
+    //                                      drift (m)                 sway (deg)
+    setHorrorMotion(*scene, "hospital_bed",  { 0.12f, 0.0f, 0.0f },   { 0.0f, 1.5f, 0.0f });
+    setHorrorMotion(*scene, "bedside_table", { 0.0f, 0.0f, 0.10f },   { 0.0f, 4.0f, 0.0f });
+
+    // The bed's cloth texture is the same green as the walls: a cool, pale
+    // tint makes it stand out (set before finishSetup so resets keep it).
+    if (GameObject* bed = scene->find("hospital_bed")) {
+        bed->tintColor = glm::vec3(0.85f, 0.95f, 1.15f);
+    }
+    setHorrorMotion(*scene, "curtain",       { 0.0f, 0.0f, 0.0f },    { 0.0f, 0.0f, 1.5f });
+    setHorrorMotion(*scene, "iv_stand",      { 0.0f, 0.0f, 0.0f },    { 3.0f, 0.0f, 5.0f });
+    setHorrorMotion(*scene, "heart_monitor", { 0.18f, 0.0f, 0.12f },  { 0.0f, 8.0f, 0.0f });
+    setHorrorMotion(*scene, "cabinet",       { 0.0f, 0.0f, 0.0f },    { 0.0f, 0.0f, 1.5f });
+    setHorrorMotion(*scene, "visitor_chair", { 0.0f, 0.0f, -0.15f },  { 0.0f, 2.0f, 0.0f });
 
     addRoomLights(*scene, library, glm::vec3(0.0f, WALL_HEIGHT - 0.2f, -3.0f));
 
@@ -294,8 +343,10 @@ std::unique_ptr<Scene> buildOperatingRoom(ModelLibrary& library)
     auto scene = std::make_unique<Scene>("Operating Room");
 
     // Central surgical bay with a clear approach from the south.
-    scene->bounds = { -4.65f, 4.65f, -5.5f, 5.5f };
-    scene->playerStart = glm::vec3(0.0f, 0.0f, 4.55f);
+    // The south half used to be ~5 m of empty floor: the south wall now sits
+    // closer to the equipment (all props and the window are unchanged).
+    scene->bounds = { -4.65f, 4.65f, -5.5f, 3.6f };
+    scene->playerStart = glm::vec3(0.0f, 0.0f, 2.7f);
     scene->playerStartYaw = -90.0f;
     scene->clearColor = glm::vec3(0.01f, 0.03f, 0.02f);
 
@@ -311,7 +362,8 @@ std::unique_ptr<Scene> buildOperatingRoom(ModelLibrary& library)
         { "surgical_lamp",      OR_LAMP,           OR_LAMP_TEX,           {  0.6f, 2.04f,-2.0f },   0.0f, 1.16f },
         { "instrument_trolley", OR_INSTRUMENT_TROLLEY,      OR_INSTRUMENT_TROLLEY_TEX,      { -1.7f, 0.0f, -0.9f },  30.0f, 0.96f },
         { "anaesthesia",       OR_ANAESTHESIA,    OR_ANAESTHESIA_TEX,    { -1.6f, 0.0f, -3.6f }, -15.0f, 1.48f },
-        { "kick_bucket",       OR_KICK_BUCKET,    OR_KICK_BUCKET_TEX,    {  1.4f, 0.0f, -0.7f },   0.0f, 0.31f },
+        // In the moonlight patch from the window, so the directional light visibly hits a prop.
+        { "kick_bucket",       OR_KICK_BUCKET,    OR_KICK_BUCKET_TEX,    {  1.3f, 0.0f, -1.75f },  0.0f, 0.31f },
         { "surgical_stool",    OR_STOOL,          OR_STOOL_TEX,          {  3.55f, 0.0f, -4.15f },  10.0f, 0.62f },
         { "supply_pendant",    OR_SUPPLY_PENDANT, OR_SUPPLY_PENDANT_TEX, { -3.0f, 0.54f,-4.5f },   0.0f, 2.66f },
         { "equipment_cart",    OR_TROLLEY,        OR_TROLLEY_TEX,        {  2.7f, 0.0f, -2.1f }, -18.0f, 1.04f },
@@ -326,6 +378,26 @@ std::unique_ptr<Scene> buildOperatingRoom(ModelLibrary& library)
                    2.5f, 25.0f, { 0.57f, 0.70f, 2.03f });
     setInteraction(*scene, "kick_bucket", Interaction::Scale, { 0.16f, 0.5f, 0.16f },
                    2.25f, 21.0f, { 0.48f, 0.55f, 0.66f });
+
+    setDisplayName(*scene, "operating_table", "Operating table");
+    setDisplayName(*scene, "surgical_lamp", "Surgical lamp");
+    setDisplayName(*scene, "instrument_trolley", "Instrument trolley");
+    setDisplayName(*scene, "anaesthesia", "Anaesthesia machine");
+    setDisplayName(*scene, "kick_bucket", "Kick bucket");
+    setDisplayName(*scene, "surgical_stool", "Surgical stool");
+    setDisplayName(*scene, "supply_pendant", "Supply pendant");
+    setDisplayName(*scene, "equipment_cart", "Equipment cart");
+
+    // Horror: every piece of equipment moves a little on its own.
+    //                                           drift (m)                 sway (deg)
+    setHorrorMotion(*scene, "operating_table",    { 0.0f, 0.0f, 0.0f },    { 0.0f, 1.2f, 0.0f });
+    setHorrorMotion(*scene, "instrument_trolley", { -0.25f, 0.0f, 0.08f }, { 0.0f, 6.0f, 0.0f });
+    setHorrorMotion(*scene, "anaesthesia",        { 0.12f, 0.0f, 0.10f },  { 0.0f, 3.0f, 0.0f });
+    setHorrorMotion(*scene, "kick_bucket",        { 0.25f, 0.0f, 0.10f },  { 0.0f, 0.0f, 0.0f });
+    setHorrorMotion(*scene, "surgical_stool",     { -0.20f, 0.0f, 0.15f }, { 0.0f, 35.0f, 0.0f });
+    setHorrorMotion(*scene, "supply_pendant",     { 0.0f, 0.0f, 0.0f },    { 0.0f, 6.0f, 0.0f });
+    setHorrorMotion(*scene, "equipment_cart",     { 0.0f, 0.0f, 0.25f },   { 0.0f, 0.0f, 0.0f });
+    // (surgical_lamp keeps its own sway from setInteraction above)
 
     addRoomLights(*scene, library, glm::vec3(2.4f, WALL_HEIGHT - 0.2f, -0.3f));
 

@@ -8,7 +8,8 @@
 > and PART B disagree (e.g. "Camera member" below), PART B is newer.
 
 Keys already used by Part A (don't reuse): W A S D, arrows, 1, 2, B, F1, F2, F5, Esc.
-Keys used by Part B: V, T, F, G (+ J, K = temporary debug keys).
+Keys used by Part B (camera): V, T, F, G. Parts C/D: E (interact), H (horror), L (flashlight),
+[ / ] and N (ceiling lamp brightness / color). The J / K debug keys were removed.
 
 Everything is owned by one `Game` object. From any `.cpp` file:
 

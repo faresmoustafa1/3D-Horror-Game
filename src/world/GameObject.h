@@ -33,6 +33,8 @@ public:
 
     // ---- Core data (Part A) ------------------------------------------------
     std::string name;             // unique inside a scene, e.g. "hospital_bed"
+    std::string displayName;      // shown to the player, e.g. "Hospital bed" ("" = use name)
+    const std::string& label() const { return displayName.empty() ? name : displayName; }
     Model* model = nullptr;       // NOT owned (ModelLibrary owns it)
     glm::vec3 position{ 0.0f };   // world position (meters)
     glm::vec3 rotation{ 0.0f };   // Euler angles in degrees: x = pitch, y = yaw, z = roll

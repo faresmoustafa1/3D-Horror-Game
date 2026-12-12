@@ -63,7 +63,8 @@ void drawInteractionPrompt(const Camera& camera, const GameObject& target)
     constexpr float keySize = 28.0f;
     constexpr float gap = 9.0f;
     const ImVec2 key = ImGui::CalcTextSize("E");
-    const ImVec2 label = ImGui::CalcTextSize("INTERACT");
+    const std::string text = "Inspect " + target.label();
+    const ImVec2 label = ImGui::CalcTextSize(text.c_str());
     const float width = padding * 2.0f + keySize + gap + label.x;
     const float height = keySize + padding * 2.0f;
     if (display.x < width + padding * 2.0f || display.y < height + padding * 2.0f) {
@@ -83,7 +84,7 @@ void drawInteractionPrompt(const Camera& camera, const GameObject& target)
     draw->AddText({keyMin.x + (keySize - key.x) * 0.5f, y + (height - key.y) * 0.5f},
                   IM_COL32_WHITE, "E");
     draw->AddText({keyMax.x + gap, y + (height - label.y) * 0.5f},
-                  IM_COL32_WHITE, "INTERACT");
+                  IM_COL32_WHITE, text.c_str());
 }
 
 } // namespace
@@ -133,7 +134,9 @@ void CameraUI::shutdown()
     m_ready = false;
 }
 
-void CameraUI::draw(Camera& camera, const GameObject* interactionTarget)
+void CameraUI::draw(Camera& camera, const GameObject* interactionTarget,
+                    const std::string& goalLine, bool goalComplete,
+                    const std::string& lightsLine)
 {
     if (!m_ready) {
         return;
@@ -151,11 +154,21 @@ void CameraUI::draw(Camera& camera, const GameObject* interactionTarget)
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
     ImGui::Begin("Camera", nullptr, flags);
 
+    // The game's aim (inspect every object): yellow while playing, green when done.
+    if (!goalLine.empty()) {
+        ImGui::TextColored(goalComplete ? ImVec4(0.45f, 1.0f, 0.5f, 1.0f)
+                                        : ImVec4(1.0f, 0.85f, 0.35f, 1.0f),
+                           "%s", goalLine.c_str());
+    }
+
     ImGui::Text("Camera: %s", camera.getModeName());
 
     const CameraMode before = camera.getMode();
 
-    // Four separate buttons; each does the same as its key.
+    // Four separate buttons; each does the same as its key. In Top view the
+    // room fills the middle of the screen, so the buttons go 2 x 2 to keep the
+    // panel inside the empty margin left of the room instead of covering it.
+    const bool compact = (before == CameraMode::Top);
     if (viewButton("Top (T)", before == CameraMode::Top)) {
         camera.setMode(CameraMode::Top);
     }
@@ -163,7 +176,7 @@ void CameraUI::draw(Camera& camera, const GameObject* interactionTarget)
     if (viewButton("Front (F)", before == CameraMode::Front)) {
         camera.setMode(CameraMode::Front);
     }
-    ImGui::SameLine();
+    if (!compact) ImGui::SameLine();
     if (viewButton("Side (G)", before == CameraMode::Side)) {
         camera.setMode(CameraMode::Side);
     }
@@ -184,10 +197,27 @@ void CameraUI::draw(Camera& camera, const GameObject* interactionTarget)
     // Shake indicator (horror mode / jump scares).
     if (camera.getShakeStrength() > 0.01f) {
         ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Camera shake: %s",
-                           camera.isHorrorMode() ? "horror" : "jolt");
+                           camera.isHorrorMode() ? "horror" : "settling");
+    }
+
+    // Light controls (L, [ / ], N) and their current state.
+    if (!lightsLine.empty()) {
+        ImGui::TextDisabled("%s", lightsLine.c_str());
     }
 
     ImGui::End();
+
+    // Crosshair in first person: shows exactly where the nurse is facing.
+    // Green = an object can be used with E right now.
+    if (before == CameraMode::FirstPerson && !camera.isFocusing()) {
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        const ImVec2 center(size.x * 0.5f, size.y * 0.5f);
+        const ImU32 color = interactionTarget ? IM_COL32(90, 255, 120, 230)
+                                              : IM_COL32(255, 255, 255, 150);
+        auto* draw = ImGui::GetForegroundDrawList();
+        draw->AddCircleFilled(center, 3.0f, color);
+        draw->AddCircle(center, 6.0f, IM_COL32(0, 0, 0, 120), 0, 1.5f);
+    }
 
     if (camera.getMode() != before) {
         std::cout << "[Camera] " << camera.getModeName() << " (button)\n";

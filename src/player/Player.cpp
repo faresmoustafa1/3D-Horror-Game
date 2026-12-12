@@ -19,6 +19,11 @@ constexpr float WALK_CYCLE_METERS = 1.37f;
 constexpr float STANCE_FRACTION = 0.57f;
 
 // Joint heights are in local units of the existing, one-unit-tall nurse mesh.
+// IMPORTANT: the walk cycle (these numbers, the leg/arm sizes below and the
+// masks in shaders/basic.vert walkPose) is hand-fitted to THIS exact model,
+// assets/models/player/nurse.glb. If the nurse model is ever replaced, these
+// values must be re-measured, or the legs/arms will bend in the wrong places.
+// (A checker-cube fallback is never deformed: draw() checks loadedFromFile().)
 constexpr float HIP_Y = 0.49f;
 constexpr float KNEE_Y = 0.255f;
 constexpr float ANKLE_Y = 0.037f;
@@ -108,6 +113,15 @@ void Player::placeAt(const glm::vec3& feetPosition, float yawDeg)
     m_hitBoundaryLastFrame = false;
     m_movedThisFrame = false;
     updateVectors();
+    syncBody();
+}
+
+void Player::pushTo(const glm::vec3& feetPosition, bool blocked)
+{
+    m_position = glm::vec3(feetPosition.x, 0.0f, feetPosition.z);
+    if (blocked) {
+        m_hitBoundary = true;
+    }
     syncBody();
 }
 

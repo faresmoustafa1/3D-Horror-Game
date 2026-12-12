@@ -13,6 +13,8 @@
 // =============================================================================
 #pragma once
 
+#include <string>
+
 class Camera;
 class GameObject;
 struct GLFWwindow;
@@ -27,7 +29,13 @@ public:
     void shutdown();
 
     // Draws the panel on top of the 3D scene and applies button clicks.
-    void draw(Camera& camera, const GameObject* interactionTarget);
+    // goalLine / goalComplete: the "inspect every object" progress line
+    // (see world/Objectives.h); empty = not shown.
+    // lightsLine: current flashlight / ceiling lamp state; empty = not shown.
+    // Also draws a crosshair in first person (green when E can be used).
+    void draw(Camera& camera, const GameObject* interactionTarget,
+              const std::string& goalLine = "", bool goalComplete = false,
+              const std::string& lightsLine = "");
 
     bool isReady() const { return m_ready; }
 

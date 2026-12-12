@@ -50,6 +50,11 @@ public:
     // Teleport (used when switching scenes). Resets pitch to 0.
     void placeAt(const glm::vec3& feetPosition, float yawDeg);
 
+    // Move the feet without changing where the player looks (used when
+    // furniture pushes the player back). blocked = true counts as hitting a
+    // boundary (BOUNDARY in the title, wall-thud sound).
+    void pushTo(const glm::vec3& feetPosition, bool blocked);
+
     // Apply one frame of input. All movement is multiplied by dt.
     // The new position is clamped inside `bounds`.
     void update(const PlayerInput& input, float dt, const SceneBounds& bounds);

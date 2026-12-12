@@ -19,4 +19,5 @@ private:
     GameObject* m_active = nullptr;
     float m_elapsed = 0.0f;
     float m_horrorTime = 0.0f;
+    float m_horrorBlend = 0.0f; // 0 = props at rest, 1 = full horror motion (fades)
 };

@@ -22,7 +22,8 @@ C++17 · OpenGL 3.3 **core** · GLFW · GLAD · GLM · Assimp · stb_image · De
     ├── graphics/  Shader, Texture (cache + checker), Mesh, Model, ModelLibrary, Primitives
     ├── world/     GameObject, Scene, SceneFactory, AssetPaths (all file names)
     ├── player/    Player (movement, yaw/pitch, boundaries)
-    └── camera/    Camera (temporary first-person camera)
+    ├── camera/    Camera (first/third person, Top/Front/Side views, focus, shake), CameraUI (buttons)
+    └── audio/     SoundEffects (generated effects + horror music, miniaudio)
 ```
 
 ## Clone the playable branch
@@ -34,7 +35,7 @@ cd 3D-Horror-Game
 
 The branch includes the prepared assets and shaders. Follow a build option below
 to compile the executable. See [the asset inventory and credits](MEMBER_C_TESTING.md#asset-inventory)
-for the original sources.
+for the original sources. The 3D models were downloaded from Sketchfab.
 
 ## Asset paths
 
@@ -112,15 +113,24 @@ cmake --build build
 | A / D | strafe left / right |
 | ← / → | turn (yaw) |
 | ↑ / ↓ | look up / down (pitch, clamped ±89°) |
-| 1 / 2 | switch to Ward / Operating Room |
+| E | inspect the object you are close to and facing (crosshair turns green) |
+| 1 / 2 | switch to Ward / Operating Room (any time) |
+| V | Perspective: first person ↔ third person (or back to walking from a view) |
+| T / F / G | Top / Front / Side view of the whole room (also the on-screen buttons) |
+| H | horror on / off (camera shake, red flickering lights, moving props, sound + music) |
+| L | flashlight high / low |
+| [ / ] | ceiling lamp dimmer / brighter |
+| N | ceiling lamp color: warm / cold white / sickly green / dim blue |
 | B | show / hide nurse body (debug) |
 | F1 | print controls |
 | F2 | frame cap: VSync → 30 → 60 → 144 → unlimited |
 | F5 | speed test: walks forward ~1 s and prints the distance |
 | Esc | quit |
 
-The window title shows scene, FPS, frame cap, position, yaw/pitch and `BOUNDARY` while
-you push against a wall.
+Goal: finish the night shift by inspecting all 8 interactive objects (4 per room); the
+on-screen panel shows the progress. The window title shows scene, the object you can use
+(`E: ...`), camera mode, FPS, position, yaw/pitch and `BOUNDARY` while you push against a
+wall or furniture.
 
 ## Bonus audio
 
@@ -131,8 +141,11 @@ you push against a wall.
 | Boundary thud | Walk into a wall and keep holding the key. The thud plays once per impact. |
 | Flashlight click | Press `L` to switch between high and low intensity. |
 | Horror sting | Press `H` to turn horror on. An electrical crackle and bass sting accompany the first camera jolt. |
+| Horror music | While horror is on, `assets/audio/horror_music.mp3` loops (fades in / out with `H`). |
 
-The game generates these effects locally on startup. It uses the system's default output device.
+The game generates the short effects locally on startup; the horror music is streamed from
+the MP3 file. It uses the system's default output device. Note: miniaudio is downloaded
+from GitHub on the first configure (also in the vcpkg build), so that needs internet once.
 
 ## Submission
 

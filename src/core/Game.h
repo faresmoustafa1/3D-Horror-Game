@@ -22,6 +22,7 @@
 #include "graphics/Shader.h"
 #include "player/Player.h"
 #include "world/Interactions.h"
+#include "world/Objectives.h"
 #include "world/Scene.h"
 
 #include <memory>
@@ -115,6 +116,7 @@ private:
     PlayerInput m_playerInput;
     Interactions m_interactions;
     SoundEffects m_soundEffects;
+    Objectives m_objectives;   // the game's aim: inspect every interactive object
     Camera m_camera;
     CameraUI m_cameraUI;   // on-screen Top / Front / Side / Perspective buttons
 
@@ -129,5 +131,7 @@ private:
 
     bool m_horrorActive = false;
     bool m_flashlightHigh = true;
+    float m_lampLevel = 1.0f;   // ceiling lamp brightness, [ / ] keys (0 = off, 2 = double)
+    int m_lampColor = 0;        // ceiling lamp color preset, N key
     bool m_initialized = false;
 };

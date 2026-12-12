@@ -91,4 +91,11 @@ public:
     void update(float dt);                  // calls update(dt) on every object
     void draw(const Shader& shader) const;  // ground + walls + objects
     void resetAllObjects();                 // every object back to its initial state
+
+    // ---- Collision -------------------------------------------------------------
+    // Pushes a circle (the player: feet position + radius) out of every prop's
+    // floor footprint (its bounding box in the world, recomputed each call so
+    // moving props still block). Props hanging higher than `topOfBody` (e.g.
+    // the ceiling-mounted surgical lamp) are ignored. Returns the new position.
+    glm::vec3 pushOutOfProps(const glm::vec3& feet, float radius, float topOfBody) const;
 };

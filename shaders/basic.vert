@@ -14,6 +14,8 @@ uniform mat4 uView;
 uniform mat4 uProjection;
 
 // These are active only when drawing the existing nurse during a walk cycle.
+// The heights/widths used in walkPose() are fitted to assets/models/player/
+// nurse.glb only - re-measure them if the nurse model is replaced (see Player.cpp).
 uniform bool uWalkActive;
 uniform float uWalkBlend;
 uniform float uWalkDrop;

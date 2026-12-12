@@ -3,10 +3,55 @@
 // =============================================================================
 #include "world/Scene.h"
 
+#include "graphics/Model.h"
 #include "graphics/Shader.h"
 
 #include <algorithm>
 #include <iostream>
+
+glm::vec3 Scene::pushOutOfProps(const glm::vec3& feet, float radius, float topOfBody) const
+{
+    glm::vec3 p = feet;
+    // Two passes: being pushed out of one prop can push you into a neighbour.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto& object : objects) {
+            if (!object->visible || !object->model) {
+                continue;
+            }
+            // World-space bounding box from the 8 corners of the model's box.
+            const glm::mat4 m = object->getModelMatrix();
+            const glm::vec3 bMin = object->model->boundsMin();
+            const glm::vec3 bMax = object->model->boundsMax();
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            for (int i = 0; i < 8; ++i) {
+                const glm::vec3 corner((i & 1) ? bMax.x : bMin.x,
+                                       (i & 2) ? bMax.y : bMin.y,
+                                       (i & 4) ? bMax.z : bMin.z);
+                const glm::vec3 w = glm::vec3(m * glm::vec4(corner, 1.0f));
+                lo = glm::min(lo, w);
+                hi = glm::max(hi, w);
+            }
+            if (lo.y > topOfBody || hi.y < 0.05f) {
+                continue; // above the head or flat on the floor: walk under / over it
+            }
+            // Footprint grown by the body radius; outside it = no contact.
+            const float minX = lo.x - radius, maxX = hi.x + radius;
+            const float minZ = lo.z - radius, maxZ = hi.z + radius;
+            if (p.x <= minX || p.x >= maxX || p.z <= minZ || p.z >= maxZ) {
+                continue;
+            }
+            // Inside: leave through the nearest side.
+            const float toLeft = p.x - minX, toRight = maxX - p.x;
+            const float toBack = p.z - minZ, toFront = maxZ - p.z;
+            const float nearest = std::min({ toLeft, toRight, toBack, toFront });
+            if (nearest == toLeft)       p.x = minX;
+            else if (nearest == toRight) p.x = maxX;
+            else if (nearest == toBack)  p.z = minZ;
+            else                         p.z = maxZ;
+        }
+    }
+    return p;
+}
 
 glm::vec3 SceneBounds::clamp(const glm::vec3& p, float margin, bool& wasClamped) const
 {

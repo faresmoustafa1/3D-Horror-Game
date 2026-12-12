@@ -29,6 +29,12 @@ public:
     void stop(SoundCue cue);
     void stopInteractions();
 
+    // Looping horror music (assets/audio/horror_music.mp3), streamed from disk.
+    // start fades it in from the beginning, stop fades it out. If the file is
+    // missing the game just runs without it.
+    void startHorrorMusic();
+    void stopHorrorMusic();
+
 private:
     struct Backend;
     std::unique_ptr<Backend> m_backend;
