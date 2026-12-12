@@ -144,6 +144,7 @@ set(HORROR_SOURCES
     src/graphics/stb_image_impl.cpp
 
     src/world/GameObject.cpp
+    src/world/Interactions.cpp
     src/world/Scene.cpp
     src/world/SceneFactory.cpp
 

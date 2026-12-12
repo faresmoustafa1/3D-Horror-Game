@@ -8,12 +8,13 @@
 //
 // Game uses it like this:
 //     init(window)   - once, after the OpenGL context exists (Game::init)
-//     draw(camera)   - every frame, as the LAST thing in Game::render
+//     draw(camera, target) - every frame, as the LAST thing in Game::render
 //     shutdown()     - before the window is destroyed (Game::shutdown)
 // =============================================================================
 #pragma once
 
 class Camera;
+class GameObject;
 struct GLFWwindow;
 
 class CameraUI {
@@ -26,7 +27,7 @@ public:
     void shutdown();
 
     // Draws the panel on top of the 3D scene and applies button clicks.
-    void draw(Camera& camera);
+    void draw(Camera& camera, const GameObject* interactionTarget);
 
     bool isReady() const { return m_ready; }
 

@@ -479,7 +479,7 @@ void Camera::updateWallVisibility(Scene& scene) const
     const float ceilingY = roomHeight(scene);
     for (auto& wall : scene.walls) {
         bool hide = false;
-        if (wall->name == "ceiling")         hide = eye.y > ceilingY - 0.01f;
+        if (wall->name == "ceiling" || wall->name == "ceiling_fixture") hide = eye.y > ceilingY - 0.01f;
         else if (wall->name == "wall_north") hide = eye.z < b.minZ;
         else if (wall->name == "wall_south") hide = eye.z > b.maxZ;
         else if (wall->name == "wall_west")  hide = eye.x < b.minX;

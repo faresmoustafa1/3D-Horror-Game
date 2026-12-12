@@ -96,4 +96,8 @@ private:
 
     GameObject m_body;
     float m_modelYawOffset = 0.0f;
+    float m_walkPhase = 0.0f;
+    float m_walkBlend = 0.0f;
+    float m_walkYaw = 0.0f;
+    float m_stepSign = 1.0f;
 };

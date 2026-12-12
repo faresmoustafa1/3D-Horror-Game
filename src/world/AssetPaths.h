@@ -18,25 +18,25 @@
 namespace AssetPaths {
 
 // ---- Player -----------------------------------------------------------------
-inline constexpr const char* NURSE           = "models/player/nurse/nurse.fbx";
+inline constexpr const char* NURSE           = "models/player/nurse.glb";
 inline constexpr const char* NURSE_TEX       = "";
 
 // ---- Scene 1: Patient Ward ------------------------------------------------------
-inline constexpr const char* WARD_BED            = "models/ward/hospital_bed/hospital_bed.obj";
+inline constexpr const char* WARD_BED            = "models/ward/hospital_bed.glb";
 inline constexpr const char* WARD_BED_TEX        = "";
-inline constexpr const char* WARD_WHEELCHAIR     = "models/ward/wheelchair/wheelchair.obj";
+inline constexpr const char* WARD_WHEELCHAIR     = "models/ward/wheelchair.glb";
 inline constexpr const char* WARD_WHEELCHAIR_TEX = "";
-inline constexpr const char* WARD_IV_STAND       = "models/ward/iv_stand/iv_stand.obj";
+inline constexpr const char* WARD_IV_STAND       = "models/ward/iv_stand.glb";
 inline constexpr const char* WARD_IV_STAND_TEX   = "";
-inline constexpr const char* WARD_CURTAIN        = "models/ward/curtain/curtain.obj";
+inline constexpr const char* WARD_CURTAIN        = "models/ward/curtain.glb";
 inline constexpr const char* WARD_CURTAIN_TEX    = "";
-inline constexpr const char* WARD_CABINET        = "models/ward/cabinet/cabinet.obj";
+inline constexpr const char* WARD_CABINET        = "models/ward/cabinet.glb";
 inline constexpr const char* WARD_CABINET_TEX    = "";
-inline constexpr const char* WARD_BEDSIDE_TABLE  = "models/ward/bedside_table/bedside_table.obj";
+inline constexpr const char* WARD_BEDSIDE_TABLE  = "models/ward/bedside_table.glb";
 inline constexpr const char* WARD_BEDSIDE_TABLE_TEX = "";
-inline constexpr const char* WARD_HEART_MONITOR  = "models/ward/heart_monitor/heart_monitor.obj";
+inline constexpr const char* WARD_HEART_MONITOR  = "models/ward/heart_monitor.glb";
 inline constexpr const char* WARD_HEART_MONITOR_TEX = "";
-inline constexpr const char* WARD_VISITOR_CHAIR  = "models/ward/visitor_chair/visitor_chair.obj";
+inline constexpr const char* WARD_VISITOR_CHAIR  = "models/ward/visitor_chair.glb";
 inline constexpr const char* WARD_VISITOR_CHAIR_TEX = "";
 // The 8 props above are the Ward's 8 imported models (PDF minimum: 8 per scene).
 // The tiled floor can ALSO be an imported model (optional extra). If this file
@@ -48,21 +48,21 @@ inline constexpr const char* WARD_WALL_TEXTURE    = "textures/ward/wall_paint.jp
 inline constexpr const char* WARD_CEILING_TEXTURE = "textures/ward/ceiling.jpg";
 
 // ---- Scene 2: Operating Room ----------------------------------------------------
-inline constexpr const char* OR_TABLE         = "models/or/operating_table/operating_table.obj";
+inline constexpr const char* OR_TABLE         = "models/or/operating_table.glb";
 inline constexpr const char* OR_TABLE_TEX     = "";
-inline constexpr const char* OR_LAMP          = "models/or/surgical_lamp/surgical_lamp.obj";
+inline constexpr const char* OR_LAMP          = "models/or/surgical_lamp.glb";
 inline constexpr const char* OR_LAMP_TEX      = "";
-inline constexpr const char* OR_TOOL_TRAY     = "models/or/tool_tray/tool_tray.obj";
-inline constexpr const char* OR_TOOL_TRAY_TEX = "";
-inline constexpr const char* OR_OXYGEN_TANK   = "models/or/oxygen_tank/oxygen_tank.obj";
-inline constexpr const char* OR_OXYGEN_TANK_TEX = "";
-inline constexpr const char* OR_SINK          = "models/or/sink/sink.obj";
-inline constexpr const char* OR_SINK_TEX      = "";
-inline constexpr const char* OR_STRETCHER     = "models/or/stretcher/stretcher.obj";
-inline constexpr const char* OR_STRETCHER_TEX = "";
-inline constexpr const char* OR_XRAY_BOARD    = "models/or/xray_board/xray_board.obj";
-inline constexpr const char* OR_XRAY_BOARD_TEX = "";
-inline constexpr const char* OR_TROLLEY       = "models/or/trolley/trolley.obj";
+inline constexpr const char* OR_INSTRUMENT_TROLLEY     = "models/or/instrument_trolley.glb";
+inline constexpr const char* OR_INSTRUMENT_TROLLEY_TEX = "";
+inline constexpr const char* OR_ANAESTHESIA   = "models/or/anaesthesia_machine.glb";
+inline constexpr const char* OR_ANAESTHESIA_TEX = "";
+inline constexpr const char* OR_KICK_BUCKET          = "models/or/kick_bucket.glb";
+inline constexpr const char* OR_KICK_BUCKET_TEX      = "";
+inline constexpr const char* OR_STOOL     = "models/or/stool.glb";
+inline constexpr const char* OR_STOOL_TEX = "";
+inline constexpr const char* OR_SUPPLY_PENDANT    = "models/or/supply_pendant.glb";
+inline constexpr const char* OR_SUPPLY_PENDANT_TEX = "";
+inline constexpr const char* OR_TROLLEY       = "models/or/equipment_cart.glb";
 inline constexpr const char* OR_TROLLEY_TEX   = "";
 // Optional imported floor for the OR (plane + texture is used if missing).
 inline constexpr const char* OR_FLOOR_MODEL   = "models/or/floor/or_floor.obj";

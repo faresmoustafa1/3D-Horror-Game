@@ -20,6 +20,7 @@
 #include "graphics/ModelLibrary.h"
 #include "graphics/Shader.h"
 #include "player/Player.h"
+#include "world/Interactions.h"
 #include "world/Scene.h"
 
 #include <memory>
@@ -65,9 +66,7 @@ public:
     // at any time; an invalid index is ignored.
     void switchScene(int index);
 
-    // Shared horror on/off state. Part A never changes it; the Lighting/Horror
-    // member binds a toggle key, and every member reads it (camera shake,
-    // light flicker, objects moving on their own).
+    // Shared toggle for camera shake, light flicker, and ambient prop motion.
     bool isHorrorActive() const { return m_horrorActive; }
     void setHorrorActive(bool active) { m_horrorActive = active; }
 
@@ -113,6 +112,7 @@ private:
     int m_activeSceneIndex = 0;
     Player m_player;
     PlayerInput m_playerInput;
+    Interactions m_interactions;
     Camera m_camera;
     CameraUI m_cameraUI;   // on-screen Top / Front / Side / Perspective buttons
 
@@ -126,5 +126,6 @@ private:
     } m_speedTest;
 
     bool m_horrorActive = false;
+    bool m_flashlightHigh = true;
     bool m_initialized = false;
 };

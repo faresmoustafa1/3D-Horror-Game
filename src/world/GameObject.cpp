@@ -70,5 +70,6 @@ void GameObject::draw(const Shader& shader) const
     }
     shader.setMat4("uModel", getModelMatrix());
     shader.setVec3("uTint", tintColor);
+    shader.setVec3("uEmission", emission);
     model->draw(shader);
 }

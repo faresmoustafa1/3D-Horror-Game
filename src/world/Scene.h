@@ -1,7 +1,7 @@
 // =============================================================================
 // Scene.h - One level of the game (the Ward or the Operating Room):
 // a ground, room walls, the placed objects, the walkable boundaries, where the
-// player spawns, and (later) the lights.
+// player spawns, and the lights.
 //
 // Objects are stored as std::unique_ptr<GameObject> (not plain GameObject)
 // so teammates can add SUBCLASSES with their own update() (animations) and
@@ -36,8 +36,7 @@ struct SceneBounds {
     glm::vec3 center() const { return { (minX + maxX) * 0.5f, 0.0f, (minZ + maxZ) * 0.5f }; }
 };
 
-// Lighting/Horror member: this is ONLY a placeholder container.
-// Replace or extend it (spot lights, cone angles, flicker settings...).
+// Scene light settings used by the shader in normal and horror modes.
 struct LightPlaceholder {
     enum class Type { Point, Spot, Directional };
     Type type = Type::Point;
@@ -66,7 +65,10 @@ public:
     glm::vec3 playerStart{ 0.0f };
     float playerStartYaw = -90.0f;                      // degrees; -90 = looking toward -Z
     glm::vec3 clearColor{ 0.02f, 0.02f, 0.03f };        // background color
-    std::vector<LightPlaceholder> lights;               // Lighting member: fill this
+    GameObject* ceilingFixture = nullptr;                // owned by walls
+    glm::vec3 moonWindowCenter{ 0.0f };
+    glm::vec2 moonWindowHalfSize{ 0.0f };                 // height (Y), width (Z)
+    std::vector<LightPlaceholder> lights;               // directional, point and spot lights
 
     // ---- Building ----------------------------------------------------------
     // Add a plain object. Returns it so you can keep configuring it.

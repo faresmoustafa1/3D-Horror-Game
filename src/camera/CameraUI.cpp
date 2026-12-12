@@ -5,11 +5,14 @@
 #include "camera/CameraUI.h"
 
 #include "camera/Camera.h"
+#include "world/GameObject.h"
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 
@@ -42,6 +45,47 @@ bool fileExists(const char* path)
     std::ifstream file(path);
     return file.good();
 }
+// Anchor the prompt to the same object that the E key can select.
+void drawInteractionPrompt(const Camera& camera, const GameObject& target)
+{
+    const glm::vec4 clip = camera.getProjection() * camera.getView() *
+                           glm::vec4(target.focusCamTarget, 1.0f);
+    if (clip.w <= 0.0f) {
+        return;
+    }
+    const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+    if (std::abs(ndc.z) > 1.0f) {
+        return;
+    }
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    constexpr float padding = 8.0f;
+    constexpr float keySize = 28.0f;
+    constexpr float gap = 9.0f;
+    const ImVec2 key = ImGui::CalcTextSize("E");
+    const ImVec2 label = ImGui::CalcTextSize("INTERACT");
+    const float width = padding * 2.0f + keySize + gap + label.x;
+    const float height = keySize + padding * 2.0f;
+    if (display.x < width + padding * 2.0f || display.y < height + padding * 2.0f) {
+        return;
+    }
+
+    const float x = std::clamp((ndc.x + 1.0f) * display.x * 0.5f + 18.0f,
+                               padding, display.x - width - padding);
+    const float y = std::clamp((1.0f - ndc.y) * display.y * 0.5f - height - 8.0f,
+                               padding, display.y - height - padding);
+    auto* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled({x, y}, {x + width, y + height}, IM_COL32(12, 18, 21, 202), 5.0f);
+    const ImVec2 keyMin(x + padding, y + padding);
+    const ImVec2 keyMax(keyMin.x + keySize, keyMin.y + keySize);
+    draw->AddRectFilled(keyMin, keyMax, IM_COL32(27, 63, 68, 230), 3.0f);
+    draw->AddRect(keyMin, keyMax, IM_COL32(112, 184, 187, 240), 3.0f);
+    draw->AddText({keyMin.x + (keySize - key.x) * 0.5f, y + (height - key.y) * 0.5f},
+                  IM_COL32_WHITE, "E");
+    draw->AddText({keyMax.x + gap, y + (height - label.y) * 0.5f},
+                  IM_COL32_WHITE, "INTERACT");
+}
+
 } // namespace
 
 bool CameraUI::init(GLFWwindow* window)
@@ -89,7 +133,7 @@ void CameraUI::shutdown()
     m_ready = false;
 }
 
-void CameraUI::draw(Camera& camera)
+void CameraUI::draw(Camera& camera, const GameObject* interactionTarget)
 {
     if (!m_ready) {
         return;
@@ -148,6 +192,8 @@ void CameraUI::draw(Camera& camera)
     if (camera.getMode() != before) {
         std::cout << "[Camera] " << camera.getModeName() << " (button)\n";
     }
+
+    if (interactionTarget) drawInteractionPrompt(camera, *interactionTarget);
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

@@ -16,6 +16,7 @@
 #include "graphics/Texture.h"
 #include "world/AssetPaths.h"
 
+#include <array>
 #include <iostream>
 #include <string>
 
@@ -47,6 +48,88 @@ void placeProps(Scene& scene, ModelLibrary& library, const PropDef* props, size_
         }
         obj.placeOnFloor(p.position.y);
     }
+}
+
+void setInteraction(Scene& scene, const char* name, Interaction interaction,
+                    glm::vec3 motion, float range, float angle, glm::vec3 focusOffset,
+                    glm::vec3 horrorDrift = glm::vec3(0), glm::vec3 horrorSway = glm::vec3(0))
+{
+    GameObject* object = scene.find(name);
+    if (!object || !object->model->loadedFromFile()) {
+        return;
+    }
+    object->interactive = true;
+    object->interaction = interaction;
+    object->motion = motion;
+    object->interactRange = range;
+    object->interactAngleDeg = angle;
+    object->horrorDrift = horrorDrift;
+    object->horrorSway = horrorSway;
+    const glm::vec3 center = (object->model->boundsMin() + object->model->boundsMax()) * 0.5f;
+    object->focusCamTarget = glm::vec3(object->getModelMatrix() * glm::vec4(center, 1));
+    object->focusCamPos = object->focusCamTarget + focusOffset;
+}
+
+// All pieces share the east wall's visibility rule in overview cameras.
+void addWindowedWall(Scene& scene, ModelLibrary& library, const std::string& key, GLuint wallTex)
+{
+    const glm::vec3 window = scene.moonWindowCenter;
+    const glm::vec2 half = scene.moonWindowHalfSize;
+    const float bottom = window.y - half.x;
+    const float top = window.y + half.x;
+    const float nearEnd = window.z - half.y;
+    const float farEnd = window.z + half.y;
+    const float wallX = window.x + WALL_THICKNESS * 0.5f;
+
+    auto addPiece = [&](const char* part, glm::vec3 size, glm::vec3 center, GLuint texture) -> GameObject& {
+        std::vector<Mesh> meshes;
+        meshes.push_back(Primitives::makeBox(size, WALL_TILE_SIZE, texture, false));
+        const std::string modelKey = key + "_east_" + part;
+        Model* model = library.add(modelKey,
+            std::make_unique<Model>(std::move(meshes), modelKey, -size * 0.5f, size * 0.5f));
+        auto& piece = scene.walls.emplace_back(std::make_unique<GameObject>("wall_east", model, center));
+        return *piece;
+    };
+    auto addWall = [&](const char* part, float y0, float y1, float z0, float z1) {
+        addPiece(part, {WALL_THICKNESS, y1 - y0, z1 - z0},
+                 {wallX, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f}, wallTex);
+    };
+
+    addWall("lower", 0.0f, bottom, scene.bounds.minZ, scene.bounds.maxZ);
+    addWall("upper", top, WALL_HEIGHT, scene.bounds.minZ, scene.bounds.maxZ);
+    addWall("north_jamb", bottom, top, scene.bounds.minZ, nearEnd);
+    addWall("south_jamb", bottom, top, farEnd, scene.bounds.maxZ);
+
+    // Frosted glass showing the cool night outside, recessed behind the frame.
+    constexpr int resolution = 16;
+    std::array<unsigned char, resolution * resolution * 4> pixels{};
+    for (int y = 0; y < resolution; ++y) {
+        for (int x = 0; x < resolution; ++x) {
+            const int offset = (y * resolution + x) * 4;
+            const int grain = (x * 37 + y * 29 + x * y * 11) % 30;
+            const int shade = 68 + (resolution - y) * 5 + grain;
+            pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = static_cast<unsigned char>(shade);
+            pixels[offset + 3] = 255;
+        }
+    }
+    const GLuint glassTexture = TextureCache::loadFromRGBA("night_window_glass", pixels.data(),
+                                                           resolution, resolution);
+    auto& glass = addPiece("glass", {0.025f, half.x * 2.0f, half.y * 2.0f},
+                           {window.x + 0.16f, window.y, window.z}, glassTexture);
+    glass.tintColor = {0.15f, 0.24f, 0.32f};
+    glass.emission = {0.16f, 0.34f, 0.54f};
+
+    constexpr float frameWidth = 0.065f;
+    auto addFrame = [&](const char* part, float y, float z, float height, float width) {
+        auto& bar = addPiece(part, {0.14f, height, width}, {window.x + 0.015f, y, z}, wallTex);
+        bar.tintColor = {0.44f, 0.48f, 0.49f};
+    };
+    addFrame("sill", bottom, window.z, frameWidth, half.y * 2.0f + frameWidth);
+    addFrame("lintel", top, window.z, frameWidth, half.y * 2.0f + frameWidth);
+    addFrame("left_frame", window.y, nearEnd, half.x * 2.0f, frameWidth);
+    addFrame("right_frame", window.y, farEnd, half.x * 2.0f, frameWidth);
+    addFrame("middle_frame", window.y, window.z, half.x * 2.0f, frameWidth);
+    addFrame("cross_frame", window.y, window.z, frameWidth, half.y * 2.0f);
 }
 
 // Builds the floor, 4 walls and a ceiling around scene.bounds.
@@ -104,8 +187,7 @@ void buildRoomShell(Scene& scene, ModelLibrary& library, const std::string& key,
         "wall_south", wallX, glm::vec3(center.x, 0.0f, b.maxZ + t * 0.5f)));
     scene.walls.push_back(std::make_unique<GameObject>(
         "wall_west", wallZ, glm::vec3(b.minX - t * 0.5f, 0.0f, center.z)));
-    scene.walls.push_back(std::make_unique<GameObject>(
-        "wall_east", wallZ, glm::vec3(b.maxX + t * 0.5f, 0.0f, center.z)));
+    addWindowedWall(scene, library, key, wallTex);
 
     // ---- Ceiling: a plane flipped upside down (rotated 180 deg around X) ---
     std::vector<Mesh> ceilingMeshes;
@@ -119,28 +201,43 @@ void buildRoomShell(Scene& scene, ModelLibrary& library, const std::string& key,
         "ceiling", ceiling, glm::vec3(center.x, WALL_HEIGHT, center.z), glm::vec3(180.0f, 0.0f, 0.0f)));
 }
 
-// One light of each type the PDF asks for: directional, point and spot.
-// These are DATA ONLY for the Lighting member; nothing in Part A reads them.
-void addPlaceholderLights(Scene& scene, const glm::vec3& pointPos, const glm::vec3& spotPos)
+// One light of each type, shared by normal and horror lighting.
+void addRoomLights(Scene& scene, ModelLibrary& library, const glm::vec3& pointPos)
 {
     LightPlaceholder moon;
     moon.type = LightPlaceholder::Type::Directional;
-    moon.direction = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.4f));
-    moon.color = glm::vec3(0.6f, 0.65f, 0.9f);
-    moon.intensity = 0.3f;
+    moon.direction = glm::normalize(glm::vec3(-0.81f, -0.50f, -0.25f));
+    moon.color = glm::vec3(0.50f, 0.70f, 1.0f);
+    moon.intensity = 1.08f;
     scene.lights.push_back(moon);
 
     LightPlaceholder lamp;
     lamp.type = LightPlaceholder::Type::Point;
     lamp.position = pointPos;
     lamp.color = glm::vec3(1.0f, 0.9f, 0.7f);
+    lamp.intensity = 1.05f;
     scene.lights.push_back(lamp);
+
+    constexpr unsigned char diffuser[] = {218, 213, 197, 255};
+    const GLuint lens = TextureCache::loadFromRGBA("ceiling_diffuser", diffuser, 1, 1);
+    const glm::vec3 size(0.58f, 0.11f, 0.33f);
+    std::vector<Mesh> fixtureMeshes;
+    fixtureMeshes.push_back(Primitives::makeBox(size, 1.0f, lens, false));
+    const std::string modelKey = scene.name + "_ceiling_fixture";
+    Model* fixture = library.add(modelKey,
+        std::make_unique<Model>(std::move(fixtureMeshes), modelKey, -size * 0.5f, size * 0.5f));
+    scene.walls.push_back(std::make_unique<GameObject>(
+        "ceiling_fixture", fixture, glm::vec3(pointPos.x, WALL_HEIGHT - size.y * 0.5f, pointPos.z)));
+    scene.ceilingFixture = scene.walls.back().get();
+    scene.ceilingFixture->tintColor = {0.31f, 0.30f, 0.28f};
 
     LightPlaceholder spot;
     spot.type = LightPlaceholder::Type::Spot;
-    spot.position = spotPos;
-    spot.direction = glm::vec3(0.0f, -1.0f, 0.0f);
-    spot.color = glm::vec3(1.0f);
+    // Game attaches the flashlight to the player before uploading the light.
+    spot.color = glm::vec3(0.84f, 0.93f, 1.0f);
+    spot.intensity = 2.2f;
+    spot.innerCutoffDeg = 13.0f;
+    spot.outerCutoffDeg = 23.0f;
     scene.lights.push_back(spot);
 }
 
@@ -152,39 +249,41 @@ std::unique_ptr<Scene> buildWard(ModelLibrary& library)
 {
     auto scene = std::make_unique<Scene>("Ward");
 
-    // Walkable area: 14 m (X) x 18 m (Z)
-    scene->bounds = { -7.0f, 7.0f, -9.0f, 9.0f };
-    scene->playerStart = glm::vec3(0.0f, 0.0f, 7.5f);
+    // Patient bay, central aisle and waiting area.
+    scene->bounds = { -5.6f, 5.6f, -6.8f, 6.8f };
+    scene->playerStart = glm::vec3(0.0f, 0.0f, 5.9f);
     scene->playerStartYaw = -90.0f; // facing into the room (-Z)
     scene->clearColor = glm::vec3(0.02f, 0.02f, 0.03f);
 
+    scene->moonWindowCenter = {scene->bounds.maxX, 2.14f, 2.9f};
+    scene->moonWindowHalfSize = {0.65f, 1.13f};
     buildRoomShell(*scene, library, "ward", AssetPaths::WARD_FLOOR_MODEL,
                    AssetPaths::WARD_FLOOR_TEXTURE, AssetPaths::WARD_WALL_TEXTURE,
                    AssetPaths::WARD_CEILING_TEXTURE);
 
     using namespace AssetPaths;
     const PropDef props[] = {
-        // name               model                 texture override         position (y = floor)      yaw     height
-        { "hospital_bed",     WARD_BED,            WARD_BED_TEX,            { -4.5f, 0.00f, -6.0f },   90.0f,  1.00f },
-        { "wheelchair",       WARD_WHEELCHAIR,     WARD_WHEELCHAIR_TEX,     {  3.5f, 0.00f,  2.5f }, -150.0f,  0.95f },
-        { "iv_stand",         WARD_IV_STAND,       WARD_IV_STAND_TEX,       { -2.6f, 0.00f, -7.2f },    0.0f,  1.90f },
-        { "curtain",          WARD_CURTAIN,        WARD_CURTAIN_TEX,        { -1.8f, 0.00f, -4.0f },   90.0f,  2.20f },
-        { "cabinet",          WARD_CABINET,        WARD_CABINET_TEX,        {  6.3f, 0.00f, -7.5f },  -90.0f,  1.90f },
-        { "bedside_table",    WARD_BEDSIDE_TABLE,  WARD_BEDSIDE_TABLE_TEX,  { -6.2f, 0.00f, -3.2f },   90.0f,  0.75f },
-        // The heart monitor stands ON the bedside table (y = table height).
-        { "heart_monitor",    WARD_HEART_MONITOR,  WARD_HEART_MONITOR_TEX,  { -6.2f, 0.75f, -3.2f },   90.0f,  0.45f },
-        { "visitor_chair",    WARD_VISITOR_CHAIR,  WARD_VISITOR_CHAIR_TEX,  { -3.0f, 0.00f, -2.0f },  -60.0f,  0.90f },
+        { "hospital_bed",  WARD_BED,           WARD_BED_TEX,           { -3.45f, 0.0f, -3.45f },  90.0f, 1.05f },
+        { "wheelchair",    WARD_WHEELCHAIR,    WARD_WHEELCHAIR_TEX,    {  3.45f, 0.0f,  2.35f }, -25.0f, 1.00f },
+        { "iv_stand",      WARD_IV_STAND,      WARD_IV_STAND_TEX,      { -3.55f, 0.0f, -5.15f },  15.0f, 1.95f },
+        { "curtain",       WARD_CURTAIN,       WARD_CURTAIN_TEX,       { -3.65f, 0.0f, -3.65f },  90.0f, 2.60f },
+        { "cabinet",       WARD_CABINET,       WARD_CABINET_TEX,       {  4.35f, 0.0f, -6.27f }, -90.0f, 1.85f },
+        { "bedside_table", WARD_BEDSIDE_TABLE, WARD_BEDSIDE_TABLE_TEX, { -4.8f, 0.0f, -4.75f },  90.0f, 0.87f },
+        { "heart_monitor", WARD_HEART_MONITOR, WARD_HEART_MONITOR_TEX, { -1.6f, 0.0f, -4.15f },  15.0f, 1.36f },
+        { "visitor_chair", WARD_VISITOR_CHAIR, WARD_VISITOR_CHAIR_TEX, {  4.95f, 0.0f,  4.95f },   0.0f, 0.89f },
     };
     placeProps(*scene, library, props, sizeof(props) / sizeof(props[0]));
 
-    // Interaction member: mark objects as interactive here, e.g.
-    //   if (auto* bed = scene->find("hospital_bed")) { bed->interactive = true; ... }
+    setInteraction(*scene, "wheelchair", Interaction::Translate, { -0.9f, 0, 0.08f },
+                   2.65f, 29.0f, { -1.6f, 0.65f, 1.7f }, { -0.36f, 0, 0 });
+    setInteraction(*scene, "iv_stand", Interaction::Rotate, { 0, 21, 8 },
+                   2.55f, 24.0f, { 2.28f, 0.21f, -1.34f });
+    setInteraction(*scene, "heart_monitor", Interaction::Color, { 0.97f, 0.09f, 0.10f },
+                   2.4f, 25.0f, { 1.45f, 0.77f, 0.94f });
+    setInteraction(*scene, "visitor_chair", Interaction::Scale, { 0.15f, 0.26f, 0.12f },
+                   2.6f, 30.0f, { -2.33f, 0.73f, 0.64f });
 
-    // Lighting/Horror member: placeholder lights only (the Part A shader does
-    // not use them). PDF: at least 3 lights, each of a different type.
-    addPlaceholderLights(*scene,
-                         glm::vec3(0.0f, WALL_HEIGHT - 0.2f, -3.0f),   // ceiling lamp (point)
-                         glm::vec3(-4.5f, WALL_HEIGHT - 0.2f, -6.0f)); // lamp over the bed (spot)
+    addRoomLights(*scene, library, glm::vec3(0.0f, WALL_HEIGHT - 0.2f, -3.0f));
 
     scene->finishSetup();
     return scene;
@@ -194,37 +293,41 @@ std::unique_ptr<Scene> buildOperatingRoom(ModelLibrary& library)
 {
     auto scene = std::make_unique<Scene>("Operating Room");
 
-    // Walkable area: 12 m (X) x 16 m (Z)
-    scene->bounds = { -6.0f, 6.0f, -8.0f, 8.0f };
-    scene->playerStart = glm::vec3(0.0f, 0.0f, 6.5f);
+    // Central surgical bay with a clear approach from the south.
+    scene->bounds = { -4.65f, 4.65f, -5.5f, 5.5f };
+    scene->playerStart = glm::vec3(0.0f, 0.0f, 4.55f);
     scene->playerStartYaw = -90.0f;
     scene->clearColor = glm::vec3(0.01f, 0.03f, 0.02f);
 
+    scene->moonWindowCenter = {scene->bounds.maxX, 2.12f, -0.85f};
+    scene->moonWindowHalfSize = {0.57f, 1.0f};
     buildRoomShell(*scene, library, "or", AssetPaths::OR_FLOOR_MODEL,
                    AssetPaths::OR_FLOOR_TEXTURE, AssetPaths::OR_WALL_TEXTURE,
                    AssetPaths::OR_CEILING_TEXTURE);
 
     using namespace AssetPaths;
     const PropDef props[] = {
-        // name               model            texture override      position (y = floor)      yaw     height
-        { "operating_table",  OR_TABLE,        OR_TABLE_TEX,         {  0.0f, 0.0f, -2.0f },    0.0f,  1.00f },
-        { "surgical_lamp",    OR_LAMP,         OR_LAMP_TEX,          {  1.7f, 0.0f, -2.6f },  -45.0f,  2.30f },
-        { "tool_tray",        OR_TOOL_TRAY,    OR_TOOL_TRAY_TEX,     { -1.5f, 0.0f, -1.2f },   90.0f,  1.00f },
-        { "oxygen_tank",      OR_OXYGEN_TANK,  OR_OXYGEN_TANK_TEX,   { -5.0f, 0.0f, -6.8f },    0.0f,  1.30f },
-        { "sink",             OR_SINK,         OR_SINK_TEX,          {  5.3f, 0.0f, -6.5f },  -90.0f,  1.00f },
-        { "stretcher",        OR_STRETCHER,    OR_STRETCHER_TEX,     { -3.6f, 0.0f,  3.0f },   90.0f,  0.95f },
-        // The X-ray board hangs on the north wall, 1.2 m above the floor.
-        { "xray_board",       OR_XRAY_BOARD,   OR_XRAY_BOARD_TEX,    {  0.0f, 1.2f, -7.85f },   0.0f,  0.90f },
-        { "trolley",          OR_TROLLEY,      OR_TROLLEY_TEX,       {  3.0f, 0.0f,  0.5f },  -30.0f,  0.95f },
+        { "operating_table",    OR_TABLE,          OR_TABLE_TEX,          {  0.0f, 0.0f, -2.0f },   0.0f, 0.92f },
+        { "surgical_lamp",      OR_LAMP,           OR_LAMP_TEX,           {  0.6f, 2.04f,-2.0f },   0.0f, 1.16f },
+        { "instrument_trolley", OR_INSTRUMENT_TROLLEY,      OR_INSTRUMENT_TROLLEY_TEX,      { -1.7f, 0.0f, -0.9f },  30.0f, 0.96f },
+        { "anaesthesia",       OR_ANAESTHESIA,    OR_ANAESTHESIA_TEX,    { -1.6f, 0.0f, -3.6f }, -15.0f, 1.48f },
+        { "kick_bucket",       OR_KICK_BUCKET,    OR_KICK_BUCKET_TEX,    {  1.4f, 0.0f, -0.7f },   0.0f, 0.31f },
+        { "surgical_stool",    OR_STOOL,          OR_STOOL_TEX,          {  3.55f, 0.0f, -4.15f },  10.0f, 0.62f },
+        { "supply_pendant",    OR_SUPPLY_PENDANT, OR_SUPPLY_PENDANT_TEX, { -3.0f, 0.54f,-4.5f },   0.0f, 2.66f },
+        { "equipment_cart",    OR_TROLLEY,        OR_TROLLEY_TEX,        {  2.7f, 0.0f, -2.1f }, -18.0f, 1.04f },
     };
     placeProps(*scene, library, props, sizeof(props) / sizeof(props[0]));
 
-    // Interaction member: mark objects as interactive here.
+    setInteraction(*scene, "instrument_trolley", Interaction::Translate, { -0.62f, 0, 0.16f },
+                   2.6f, 29.0f, { 0.2f, 0.75f, 1.85f }, { -0.25f, 0, 0.08f });
+    setInteraction(*scene, "surgical_lamp", Interaction::Rotate, { 0, 12, 9 },
+                   2.85f, 29.0f, { 0.42f, -0.86f, 2.03f }, {}, { 0, 4, 4 });
+    setInteraction(*scene, "anaesthesia", Interaction::Color, { 0.78f, 0.12f, 0.12f },
+                   2.5f, 25.0f, { 0.57f, 0.70f, 2.03f });
+    setInteraction(*scene, "kick_bucket", Interaction::Scale, { 0.16f, 0.5f, 0.16f },
+                   2.25f, 21.0f, { 0.48f, 0.55f, 0.66f });
 
-    // Lighting/Horror member: placeholder lights only (3 different types).
-    addPlaceholderLights(*scene,
-                         glm::vec3(3.0f, WALL_HEIGHT - 0.2f, 3.0f),    // ceiling lamp (point)
-                         glm::vec3(0.0f, WALL_HEIGHT - 0.3f, -2.0f));  // surgical light (spot)
+    addRoomLights(*scene, library, glm::vec3(2.4f, WALL_HEIGHT - 0.2f, -0.3f));
 
     scene->finishSetup();
     return scene;

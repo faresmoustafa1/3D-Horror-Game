@@ -20,6 +20,8 @@
 class Model;
 class Shader;
 
+enum class Interaction { None, Translate, Rotate, Scale, Color };
+
 class GameObject {
 public:
     GameObject() = default;
@@ -36,11 +38,16 @@ public:
     glm::vec3 rotation{ 0.0f };   // Euler angles in degrees: x = pitch, y = yaw, z = roll
     glm::vec3 scale{ 1.0f };
     glm::vec3 tintColor{ 1.0f };  // multiplied with the texture color (white = no change)
+    glm::vec3 emission{ 0.0f };   // light added by luminous surfaces
     bool visible = true;
 
     // ---- Placeholders for teammates (defaults only, NO logic here) ---------
     // Interaction member: decide which objects can be used and from where.
     bool interactive = false;
+    Interaction interaction = Interaction::None;
+    glm::vec3 motion{ 0.0f };       // offset, degrees, scale delta, or target tint
+    glm::vec3 horrorDrift{ 0.0f };  // meters from rest
+    glm::vec3 horrorSway{ 0.0f };   // degrees from rest
     float interactRange = 2.0f;        // meters
     float interactAngleDeg = 30.0f;    // max angle between player front and object
     // Camera member: where the camera flies to when this object is inspected.

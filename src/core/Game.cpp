@@ -35,9 +35,6 @@ constexpr const char* WINDOW_TITLE = "Abandoned Hospital";
 // this long, so the player can't teleport through a wall after a freeze.
 constexpr float MAX_DELTA_TIME = 0.1f;
 
-// Placeholder light for the test shader (Lighting member replaces it).
-const glm::vec3 PLACEHOLDER_LIGHT_DIR = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.4f));
-constexpr float PLACEHOLDER_AMBIENT = 0.35f;
 } // namespace
 
 Game* Game::s_instance = nullptr;
@@ -204,7 +201,7 @@ void Game::processInput()
     // ---- Debug keys -------------------------------------------------------------
     if (m_input.wasPressed(GLFW_KEY_F1)) printHelp();
     if (m_input.wasPressed(GLFW_KEY_F2)) cycleFrameCap();
-    if (m_input.wasPressed(GLFW_KEY_F5)) startSpeedTest();
+    if (m_input.wasPressed(GLFW_KEY_F5) && !m_camera.isFocusing()) startSpeedTest();
     if (m_input.wasPressed(GLFW_KEY_B)) {
         m_player.body().visible = !m_player.body().visible;
         std::cout << "[Game] Nurse body " << (m_player.body().visible ? "shown" : "hidden") << "\n";
@@ -233,43 +230,20 @@ void Game::processInput()
         std::cout << "[Camera] " << m_camera.getModeName() << "\n";
     }
 
-    // Camera member - DEBUG until the Interaction member hooks up E:
-    // J glides the camera to the nearest object, J again glides back.
-    if (m_input.wasPressed(GLFW_KEY_J)) {
-        if (m_camera.isFocusing() && !m_camera.isReturning()) {
-            m_camera.endFocus();
-        } else {
-            Scene& scene = activeScene();
-            GameObject* nearest = nullptr;
-            float nearestDist = 1e9f;
-            for (auto& obj : scene.objects) {
-                const float d = glm::distance(obj->position, m_player.getPosition());
-                if (d < nearestDist) {
-                    nearestDist = d;
-                    nearest = obj.get();
-                }
-            }
-            if (nearest) {
-                glm::vec3 eye, target;
-                m_camera.autoFocusPose(*nearest, m_player.getPosition(), scene.bounds, eye, target);
-                m_camera.startFocus(eye, target);
-                std::cout << "[Camera] Focus (debug J): " << nearest->name << "\n";
-            }
-        }
+    if (m_input.wasPressed(GLFW_KEY_L)) {
+        m_flashlightHigh = !m_flashlightHigh;
+        std::cout << "[Flashlight] " << (m_flashlightHigh ? "HIGH" : "LOW") << '\n';
     }
 
-    // Camera member - DEBUG until the Lighting/Horror member adds the horror
-    // key (H): K switches the shared horror flag so the camera shake can be tested.
-    if (m_input.wasPressed(GLFW_KEY_K)) {
+    if (m_input.wasPressed(GLFW_KEY_H)) {
         setHorrorActive(!isHorrorActive());
-        std::cout << "[Camera] Horror flag (debug K): " << (isHorrorActive() ? "ON" : "OFF") << "\n";
+        std::cout << "[Horror] " << (isHorrorActive() ? "ON" : "OFF") << '\n';
     }
 
     // Camera member: the player stands still while the camera is focused on an object.
     if (m_camera.isFocusing()) {
         m_playerInput = PlayerInput{};
     }
-    // Interaction member: hook here (e.g. if (m_input.wasPressed(GLFW_KEY_E)) ...).
 }
 
 // -----------------------------------------------------------------------------
@@ -293,11 +267,9 @@ void Game::update()
     // Animated objects (teammates' GameObject subclasses).
     scene.update(dt);
 
-    // Interaction member: hook here
-    //   - find the closest interactive object in front of the player:
-    //       for (auto& obj : scene.objects) if (obj->interactive) { ... obj->interactRange ... }
-    //   - use m_player.getPosition() / getFlatFront() / getFront()
-    //   - reset an object with obj->resetToInitial()
+    m_interactions.update(scene, m_player, m_camera, m_input.wasPressed(GLFW_KEY_E),
+                          m_horrorActive, dt);
+    if (m_interactions.active()) m_speedTest.active = false;
 
     // Camera member: place the camera for the current mode
     // (first/third person or top/front/side view). While the horror flag is
@@ -305,10 +277,6 @@ void Game::update()
     m_camera.setHorrorMode(m_horrorActive);
     m_camera.update(m_player, scene, dt);
 
-    // Lighting/Horror member: hook here
-    //   - animate scene.lights (flicker, color shifts) using dt / time()
-    //   - boundary sound bonus: if (m_player.justHitBoundary()) playSound(...);
-    //   - horror events (sudden darkness, object moves, ...)
 }
 
 // -----------------------------------------------------------------------------
@@ -327,19 +295,52 @@ void Game::render()
     m_shader->use();
     m_shader->setMat4("uView", m_camera.getView());
     m_shader->setMat4("uProjection", m_camera.getProjection());
-    m_shader->setVec3("uViewPos", m_camera.getPosition());
 
-    // Lighting/Horror member: hook here
-    //   Upload scene.lights to your lighting shader instead of this placeholder.
-    m_shader->setVec3("uLightDir", PLACEHOLDER_LIGHT_DIR);
-    m_shader->setFloat("uAmbient", PLACEHOLDER_AMBIENT);
+    const float time = static_cast<float>(m_time);
+    m_shader->setVec3("uViewPos", m_camera.getPosition());
+    m_shader->setVec3("uWindowCenter", scene.moonWindowCenter);
+    m_shader->setVec3("uWindowHalfSize", glm::vec3(scene.moonWindowHalfSize, 0.0f));
+    m_shader->setFloat("uAmbient", m_horrorActive ? 0.24f : 0.39f);
+    const int lightCount = static_cast<int>(glm::min(scene.lights.size(), size_t{8}));
+    m_shader->setInt("uLightCount", lightCount);
+    for (int i = 0; i < lightCount; ++i) {
+        const auto& light = scene.lights[i];
+        const std::string uniform = "uLights[" + std::to_string(i) + "].";
+        const bool point = light.type == LightPlaceholder::Type::Point;
+        const bool spot = light.type == LightPlaceholder::Type::Spot;
+        const float flicker = m_horrorActive && (point || spot)
+            ? 0.52f + 0.28f * std::sin(8.0f * time + i) + 0.18f * std::sin(23.0f * time)
+            : 1.0f;
+        const glm::vec3 position = spot
+            ? m_player.getEyePosition() + 0.13f * m_player.getRight() - glm::vec3(0, 0.14f, 0)
+            : light.position;
+        glm::vec3 direction = spot ? m_player.getFront() : light.direction;
+        if (m_horrorActive && spot) {
+            direction = glm::normalize(direction + m_player.getRight() * (0.075f * std::sin(2.6f * time))
+                                                  + glm::vec3(0, 0.04f * std::sin(3.2f * time), 0));
+        }
+        const glm::vec3 color = m_horrorActive && point
+            ? light.color * glm::vec3(1.0f, 0.20f, 0.16f) : light.color;
+        const float level = spot && !m_flashlightHigh ? 0.28f : 1.0f;
+        const float intensity = light.enabled ? light.intensity * flicker * level : 0.0f;
+        if (point && scene.ceilingFixture) {
+            scene.ceilingFixture->emission = color * intensity * 0.65f;
+        }
+
+        m_shader->setInt(uniform + "type", static_cast<int>(light.type));
+        m_shader->setVec3(uniform + "position", position);
+        m_shader->setVec3(uniform + "direction", direction);
+        m_shader->setVec3(uniform + "color", color);
+        m_shader->setFloat(uniform + "intensity", intensity);
+        m_shader->setFloat(uniform + "inner", std::cos(glm::radians(light.innerCutoffDeg)));
+        m_shader->setFloat(uniform + "outer", std::cos(glm::radians(light.outerCutoffDeg)));
+    }
 
     scene.draw(*m_shader);
     m_player.draw(*m_shader);
 
-    // Lighting/Horror member: hook here (post-processing / screen effects).
     // Camera member: camera buttons, drawn LAST so they are on top of everything.
-    m_cameraUI.draw(m_camera);
+    m_cameraUI.draw(m_camera, m_interactions.available());
 }
 
 // -----------------------------------------------------------------------------
@@ -356,6 +357,7 @@ void Game::switchScene(int index)
         return;
     }
 
+    m_interactions.reset(activeScene());
     m_activeSceneIndex = index;
     Scene& scene = activeScene();
     m_player.placeAt(scene.playerStart, scene.playerStartYaw);
@@ -368,7 +370,6 @@ void Game::switchScene(int index)
     // and drop any focus on an object of the old scene.
     m_camera.snapNextFrame();
     m_camera.cancelFocus();
-    // Interaction member: hook here (cancel any running interaction).
     // Lighting/Horror member: hook here (switch light set, ambience sound).
 }
 
@@ -406,11 +407,20 @@ void Game::updateWindowTitle()
     else if (m_fpsCap < 0) std::snprintf(cap, sizeof(cap), "unlimited");
     else std::snprintf(cap, sizeof(cap), "cap %d", m_fpsCap);
 
+    std::string status;
+    if (const GameObject* object = m_interactions.active()) {
+        status += " | Inspecting " + object->name;
+    } else if (const GameObject* object = m_interactions.available()) {
+        status += " | E: " + object->name;
+    }
+    if (m_horrorActive) status += " | Horror";
+    if (!m_flashlightHigh) status += " | Flashlight low";
+
     const glm::vec3 p = m_player.getPosition();
     char title[256];
     std::snprintf(title, sizeof(title),
-                  "%s | [%d] %s | %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
-                  WINDOW_TITLE, m_activeSceneIndex + 1, activeScene().name.c_str(),
+                  "%s | [%d] %s%s | %s | %.0f FPS (%s) | pos x=%.2f z=%.2f | yaw %.0f pitch %.0f%s",
+                  WINDOW_TITLE, m_activeSceneIndex + 1, activeScene().name.c_str(), status.c_str(),
                   m_camera.getModeName(),
                   m_shownFps, cap, p.x, p.z, m_player.getYaw(), m_player.getPitch(),
                   m_player.hitBoundaryThisFrame() ? " | BOUNDARY" : "");
@@ -495,8 +505,9 @@ void Game::printHelp() const
         "   V              camera: first person <-> third person (or back from a view)\n"
         "   T / F / G      camera: top / front / side view of the whole room\n"
         "                  (or click the Top / Front / Side / Perspective buttons)\n"
-        "   J              debug: focus camera on the nearest object / back\n"
-        "   K              debug: horror flag on / off (camera shake)\n"
+        "   E              interact when close and facing a prop\n"
+        "   L              switch the nurse's flashlight between high and low\n"
+        "   H              toggle horror (shake, moving props and lights)\n"
         "   B              show / hide the nurse body (debug)\n"
         "   F1             this help\n"
         "   F2             frame cap: VSync -> 30 -> 60 -> 144 -> unlimited\n"
