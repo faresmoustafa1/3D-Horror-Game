@@ -57,8 +57,8 @@ void animate(GameObject& object, float progress)
 }
 }
 
-void Interactions::update(Scene& scene, const Player& player, Camera& camera,
-                          bool pressed, bool horror, float dt)
+const GameObject* Interactions::update(Scene& scene, const Player& player, Camera& camera,
+                                      bool pressed, bool horror, float dt)
 {
     if (m_active && !camera.isFocusing()) {
         m_active = nullptr;
@@ -86,15 +86,18 @@ void Interactions::update(Scene& scene, const Player& player, Camera& camera,
     }
 
     // Start the animation once the camera has framed the object.
-    if (m_active && camera.hasArrived()) {
-        m_elapsed += dt;
-        if (m_elapsed >= ACTION_SECONDS) {
-            std::cout << "[Interaction] Reset " << m_active->name << '\n';
-            camera.endFocus();
-        } else {
-            animate(*m_active, m_elapsed / ACTION_SECONDS);
-        }
+    if (!m_active || !camera.hasArrived() || dt <= 0.0f) return nullptr;
+
+    const bool starting = m_elapsed == 0.0f;
+    m_elapsed += dt;
+    if (m_elapsed >= ACTION_SECONDS) {
+        std::cout << "[Interaction] Reset " << m_active->name << '\n';
+        camera.endFocus();
+        return nullptr;
     }
+
+    animate(*m_active, m_elapsed / ACTION_SECONDS);
+    return starting ? m_active : nullptr;
 }
 
 void Interactions::reset(Scene& scene)

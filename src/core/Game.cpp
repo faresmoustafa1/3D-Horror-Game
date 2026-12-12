@@ -35,6 +35,13 @@ constexpr const char* WINDOW_TITLE = "Abandoned Hospital";
 // this long, so the player can't teleport through a wall after a freeze.
 constexpr float MAX_DELTA_TIME = 0.1f;
 
+SoundCue interactionCue(const GameObject& object)
+{
+    if (object.name == "wheelchair") return SoundCue::Wheelchair;
+    if (object.name == "visitor_chair") return SoundCue::SeatCreak;
+    if (object.interaction == Interaction::Color) return SoundCue::Monitor;
+    return SoundCue::Metal;
+}
 } // namespace
 
 Game* Game::s_instance = nullptr;
@@ -136,7 +143,7 @@ bool Game::init()
     // Camera member: on-screen camera buttons (Dear ImGui). If this fails the
     // game still runs and the T / F / G / V keys still work.
     m_cameraUI.init(m_window);
-    // Lighting/Horror member: hook here (load extra shaders, sounds, etc.)
+    m_soundEffects.init();
 
     m_fpsCap = m_initialFpsCap;
     glfwSwapInterval(m_fpsCap == 0 ? 1 : 0);
@@ -232,6 +239,7 @@ void Game::processInput()
 
     if (m_input.wasPressed(GLFW_KEY_L)) {
         m_flashlightHigh = !m_flashlightHigh;
+        m_soundEffects.play(SoundCue::Flashlight);
         std::cout << "[Flashlight] " << (m_flashlightHigh ? "HIGH" : "LOW") << '\n';
     }
 
@@ -243,6 +251,18 @@ void Game::processInput()
     // Camera member: the player stands still while the camera is focused on an object.
     if (m_camera.isFocusing()) {
         m_playerInput = PlayerInput{};
+    }
+}
+
+void Game::setHorrorActive(bool active)
+{
+    if (m_horrorActive == active) return;
+
+    m_horrorActive = active;
+    if (active) {
+        m_soundEffects.play(SoundCue::Horror);
+    } else {
+        m_soundEffects.stop(SoundCue::Horror);
     }
 }
 
@@ -263,12 +283,17 @@ void Game::update()
     // Move/turn the player, then clamp to this scene's boundaries.
     m_player.update(m_playerInput, dt, scene.bounds);
     updateSpeedTest();
+    const Player::Footstep footstep = m_player.footstepThisFrame();
+    if (footstep != Player::Footstep::None) {
+        m_soundEffects.play(footstep == Player::Footstep::Left ? SoundCue::StepLeft : SoundCue::StepRight);
+    }
+    if (m_player.justHitBoundary()) m_soundEffects.play(SoundCue::Boundary);
 
     // Animated objects (teammates' GameObject subclasses).
     scene.update(dt);
 
-    m_interactions.update(scene, m_player, m_camera, m_input.wasPressed(GLFW_KEY_E),
-                          m_horrorActive, dt);
+    const GameObject* animated = m_interactions.update(scene, m_player, m_camera,
+                                                       m_input.wasPressed(GLFW_KEY_E), m_horrorActive, dt);
     if (m_interactions.active()) m_speedTest.active = false;
 
     // Camera member: place the camera for the current mode
@@ -276,7 +301,8 @@ void Game::update()
     // on, the camera shakes (Lighting/Horror member only toggles the flag).
     m_camera.setHorrorMode(m_horrorActive);
     m_camera.update(m_player, scene, dt);
-
+    m_soundEffects.setListener(m_camera.getPosition(), m_camera.getFront());
+    if (animated) m_soundEffects.playAt(interactionCue(*animated), animated->focusCamTarget);
 }
 
 // -----------------------------------------------------------------------------
@@ -358,6 +384,7 @@ void Game::switchScene(int index)
     }
 
     m_interactions.reset(activeScene());
+    m_soundEffects.stopInteractions();
     m_activeSceneIndex = index;
     Scene& scene = activeScene();
     m_player.placeAt(scene.playerStart, scene.playerStartYaw);

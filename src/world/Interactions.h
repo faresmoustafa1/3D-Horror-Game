@@ -7,8 +7,9 @@ class Scene;
 
 class Interactions {
 public:
-    void update(Scene& scene, const Player& player, Camera& camera, bool pressed,
-                bool horror, float dt);
+    // Returns the prop on the frame its animation starts.
+    const GameObject* update(Scene& scene, const Player& player, Camera& camera, bool pressed,
+                             bool horror, float dt);
     void reset(Scene& scene);
     const GameObject* available() const { return m_available; }
     const GameObject* active() const { return m_active; }

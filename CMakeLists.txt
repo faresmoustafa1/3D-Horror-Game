@@ -89,7 +89,17 @@ if(HORROR_FETCH_DEPS)
         GIT_TAG        v1.91.5
         GIT_SHALLOW    TRUE)
 
+    # GLAD and some bundled dependencies declare CMake policy versions older
+    # than CMake 4 accepts. Set a policy floor while adding those projects.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.0 AND NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+        set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+        set(_horror_restore_policy_minimum ON)
+    endif()
     FetchContent_MakeAvailable(glfw glm glad assimp stb imgui)
+    if(_horror_restore_policy_minimum)
+        unset(CMAKE_POLICY_VERSION_MINIMUM)
+        unset(_horror_restore_policy_minimum)
+    endif()
 
     # stb has no CMake file: expose its folder as an include directory.
     add_library(stb_headers INTERFACE)
@@ -125,11 +135,23 @@ else()
     set(HORROR_LIBS glfw glm::glm glad::glad assimp::assimp stb_headers imgui::imgui)
 endif()
 
+# miniaudio is used as a single header in SoundEffects.cpp.
+include(FetchContent)
+FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG        0.11.23
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  unused-cmake-entrypoint)
+FetchContent_MakeAvailable(miniaudio)
+find_package(Threads REQUIRED)
+
 # ---------------------------------------------------------------------------
 # Our executable
 # ---------------------------------------------------------------------------
 set(HORROR_SOURCES
     src/main.cpp
+
+    src/audio/SoundEffects.cpp
 
     src/core/Game.cpp
     src/core/Input.cpp
@@ -157,7 +179,11 @@ set(HORROR_SOURCES
 add_executable(AbandonedHospital ${HORROR_SOURCES})
 
 target_include_directories(AbandonedHospital PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(AbandonedHospital PRIVATE ${HORROR_LIBS})
+target_include_directories(AbandonedHospital SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
+target_link_libraries(AbandonedHospital PRIVATE ${HORROR_LIBS} Threads::Threads ${CMAKE_DL_LIBS})
+if(UNIX AND NOT APPLE)
+    target_link_libraries(AbandonedHospital PRIVATE m)
+endif()
 
 # The project root (the folder holding assets/ and shaders/) is baked in as a
 # DEFAULT only. It can be overridden at run time with --root <dir> or the

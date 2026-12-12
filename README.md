@@ -84,8 +84,8 @@ cmake --build --preset vs2022-release
 
 ## Build — plain CMake without vcpkg (MinGW, VS Code, Linux, macOS)
 
-Needs git, Python 3 (GLAD generates its loader with it), CMake ≥ 3.20 and Ninja.
-The libraries are downloaded and compiled automatically the first time (Assimp takes a few minutes).
+Needs git, Python 3 (GLAD generates its loader with it), CMake ≥ 3.20, Ninja, and a C++17 compiler. The Ninja build was verified on Windows with CMake 4.2.3.
+The libraries are downloaded and compiled automatically the first time (Assimp takes a few minutes). Both build options fetch miniaudio for playback.
 
 ```powershell
 cmake --preset ninja-fetch
@@ -121,6 +121,18 @@ cmake --build build
 
 The window title shows scene, FPS, frame cap, position, yaw/pitch and `BOUNDARY` while
 you push against a wall.
+
+## Bonus audio
+
+| Sound | How to test |
+|---|---|
+| Footsteps | Walk with WASD and then stop. The left and right steps match the walk cycle. |
+| Object interactions | Press `E` when eligible, then listen as the animation begins. The wheelchair squeaks, the instrument trolley rattles, and the monitor beeps. |
+| Boundary thud | Walk into a wall and keep holding the key. The thud plays once per impact. |
+| Flashlight click | Press `L` to switch between high and low intensity. |
+| Horror sting | Press `H` to turn horror on. An electrical crackle and bass sting accompany the first camera jolt. |
+
+The game generates these effects locally on startup. It uses the system's default output device.
 
 ## Submission
 

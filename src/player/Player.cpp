@@ -101,6 +101,7 @@ void Player::placeAt(const glm::vec3& feetPosition, float yawDeg)
     m_position = glm::vec3(feetPosition.x, 0.0f, feetPosition.z);
     m_yaw = yawDeg;
     m_walkPhase = m_walkBlend = m_walkYaw = 0.0f;
+    m_footstep = Footstep::None;
     m_stepSign = 1.0f;
     m_pitch = 0.0f;
     m_hitBoundary = false;
@@ -146,8 +147,12 @@ void Player::update(const PlayerInput& input, float dt, const SceneBounds& bound
         m_walkPhase = 0.0f;
         m_walkYaw = 0.0f;
     }
+    m_footstep = Footstep::None;
     if (m_movedThisFrame) {
+        const bool wasLeftStep = m_walkPhase < 0.5f;
         m_walkPhase = std::fmod(m_walkPhase + distance / WALK_CYCLE_METERS, 1.0f);
+        const bool leftStep = m_walkPhase < 0.5f;
+        if (leftStep != wasLeftStep) m_footstep = leftStep ? Footstep::Left : Footstep::Right;
         const float forward = glm::dot(m_flatFront, displacement);
         const float lateral = -glm::dot(m_right, displacement);
         m_stepSign = forward < -0.05f * distance ? -1.0f : 1.0f;

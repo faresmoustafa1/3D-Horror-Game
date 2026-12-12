@@ -14,6 +14,7 @@
 // =============================================================================
 #pragma once
 
+#include "audio/SoundEffects.h"
 #include "camera/Camera.h"
 #include "camera/CameraUI.h"
 #include "core/Input.h"
@@ -68,7 +69,7 @@ public:
 
     // Shared toggle for camera shake, light flicker, and ambient prop motion.
     bool isHorrorActive() const { return m_horrorActive; }
-    void setHorrorActive(bool active) { m_horrorActive = active; }
+    void setHorrorActive(bool active);
 
     int framebufferWidth() const { return m_fbWidth; }
     int framebufferHeight() const { return m_fbHeight; }
@@ -113,6 +114,7 @@ private:
     Player m_player;
     PlayerInput m_playerInput;
     Interactions m_interactions;
+    SoundEffects m_soundEffects;
     Camera m_camera;
     CameraUI m_cameraUI;   // on-screen Top / Front / Side / Perspective buttons
 

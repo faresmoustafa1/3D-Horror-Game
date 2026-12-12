@@ -39,6 +39,8 @@ public:
     static constexpr float BODY_RADIUS = 0.3f;     // m, keeps us off the walls
     static constexpr float BODY_HEIGHT = 1.7f;     // m, nurse model auto-scale
 
+    enum class Footstep { None, Left, Right };
+
     Player();
 
     // Give the player its 3D body (the nurse model). May be nullptr.
@@ -67,6 +69,7 @@ public:
 
     // True if the player actually moved this frame (footstep sound, animations).
     bool isMovingThisFrame() const { return m_movedThisFrame; }
+    Footstep footstepThisFrame() const { return m_footstep; }
 
     // True on every frame where movement was stopped by a boundary.
     bool hitBoundaryThisFrame() const { return m_hitBoundary; }
@@ -96,6 +99,7 @@ private:
 
     GameObject m_body;
     float m_modelYawOffset = 0.0f;
+    Footstep m_footstep = Footstep::None;
     float m_walkPhase = 0.0f;
     float m_walkBlend = 0.0f;
     float m_walkYaw = 0.0f;
